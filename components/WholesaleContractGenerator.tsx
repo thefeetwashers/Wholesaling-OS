@@ -59,8 +59,13 @@ export interface ContractPrefill {
   // a published deal. The deal page hands the offer's real terms
   // here: the accepted price (purchasePrice), the offer's closing
   // date and EMD, and the offering buyer's public name/company as
-  // the assignee. The assignment fee is NEVER carried in — the
-  // wholesaler types it in the generator (see the deal page).
+  // the assignee. The assignment fee is NEVER carried in on this
+  // offer path — the wholesaler types it in the generator (see
+  // the deal page, which sets doc: 'assignment'). That
+  // never-carried rule is offer-path ONLY: a generic
+  // dashboard/lead prefill MAY carry assignmentFee when it holds
+  // the wholesaler's own entered value (see the prefill effect
+  // below, which refuses the carry when doc is 'assignment').
   // doc selects which document opens: 'assignment' for the
   // offer draft, unset for the existing purchase default.
   doc?: 'purchase' | 'assignment';
@@ -149,13 +154,23 @@ export default function WholesaleContractGenerator({ userId, prefill }: { userId
       probate_case_number: prefill.probateCaseNumber || prev.probate_case_number,
       is_probate: prefill.isProbate === true ? true : prev.is_probate,
       purchase_price: prefill.purchasePrice != null ? prefill.purchasePrice : prev.purchase_price,
-      assignment_fee: prefill.assignmentFee != null ? prefill.assignmentFee : prev.assignment_fee,
+      // Slice 145 (audit minor) — the fee carry is scoped: an
+      // accepted-offer prefill (doc 'assignment') NEVER carries
+      // the fee, so the wholesaler types it and the form will not
+      // print without it. A generic dashboard/lead prefill may
+      // carry assignmentFee — but only when it holds the
+      // wholesaler's own entered value. (Verified Nov 29, 2026:
+      // no caller sets assignmentFee on a generic prefill today,
+      // so the carry is latent; the guard makes the scoped rule
+      // hold even if one ever does.)
+      assignment_fee: prefill.doc === 'assignment' ? prev.assignment_fee : (prefill.assignmentFee != null ? prefill.assignmentFee : prev.assignment_fee),
       mao_reference: prefill.maoReference != null ? prefill.maoReference : prev.mao_reference,
       // Slice 133 — accepted-offer draft: the assignee is the buyer
       // who made the accepted offer, the closing date and the
       // assignment EMD are the offer's own terms. The assignment
-      // fee is deliberately NOT set here — the wholesaler enters
-      // it, and the form will not print without it.
+      // fee is deliberately NOT set here on the offer path (see
+      // the guard above) — the wholesaler enters it, and the form
+      // will not print without it.
       end_buyer_name: prefill.endBuyerName || prev.end_buyer_name,
       end_buyer_entity: prefill.endBuyerEntity || prev.end_buyer_entity,
       closing_date: prefill.closingDate || prev.closing_date,

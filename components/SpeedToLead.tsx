@@ -17,10 +17,14 @@ import ProofCaption from './ProofCaption';
 export default function SpeedToLead({ userId, onNavigate }: { userId: string; onNavigate?: (view: string) => void }) {
   const [leads, setLeads] = useState<Lead[] | null>(null);
   const [boxes, setBoxes] = useState<BuyBox[]>([]);
+  // Slice 145 (audit A19) — a failed buy-box load is an error
+  // state, not "no buy boxes on the platform yet": the match counts
+  // are unknown, never zero matches.
+  const [boxesFailed, setBoxesFailed] = useState(false);
 
   useEffect(() => {
     let live = true;
-    Promise.all([loadLeads(userId), loadAllPublishedBuyBoxes().catch(() => [] as BuyBox[])])
+    Promise.all([loadLeads(userId), loadAllPublishedBuyBoxes().catch(() => { if (live) setBoxesFailed(true); return [] as BuyBox[]; })])
       .then(([ls, bx]) => {
         if (!live) return;
         const sorted = [...(ls || [])].sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')));
@@ -52,13 +56,15 @@ export default function SpeedToLead({ userId, onNavigate }: { userId: string; on
               {' · '}<span style={{ color: '#fbbf24' }}>{ageLabel(l.created_at) || 'age on the lead'}</span>
               {l.list_source ? ` · via ${l.list_source}` : ''}
               {' · '}
-              {boxes.length === 0
-                ? <span style={{ color: '#94a3b8' }}>no buy boxes on the platform yet</span>
-                : m.buyers > 0
-                  ? <span style={{ color: '#34d399' }}>🎯 {m.buyers} buyer{m.buyers === 1 ? '' : 's'} match ({m.boxes} buy box{m.boxes === 1 ? '' : 'es'}){m.liveBuyers > 0
-                    ? <span style={{ color: '#34d399' }}> · ✅ {m.liveBuyers} confirmed live</span>
-                    : <span style={{ color: '#fbbf24' }}> · ⚠️ none confirmed in the last 120 days — the matching boxes may be stale</span>}</span>
-                  : <span style={{ color: '#94a3b8' }}>no buyer match yet</span>}
+              {boxesFailed
+                ? <span style={{ color: '#fca5a5' }}>buy boxes could not be loaded — matches unknown</span>
+                : boxes.length === 0
+                  ? <span style={{ color: '#94a3b8' }}>no buy boxes on the platform yet</span>
+                  : m.buyers > 0
+                    ? <span style={{ color: '#34d399' }}>🎯 {m.buyers} buyer{m.buyers === 1 ? '' : 's'} match ({m.boxes} buy box{m.boxes === 1 ? '' : 'es'}){m.liveBuyers > 0
+                      ? <span style={{ color: '#34d399' }}> · ✅ {m.liveBuyers} confirmed live</span>
+                      : <span style={{ color: '#fbbf24' }}> · ⚠️ none confirmed in the last 120 days — the matching boxes may be stale</span>}</span>
+                    : <span style={{ color: '#94a3b8' }}>no buyer match yet</span>}
               {onNavigate && (
                 <>
                   {' '}

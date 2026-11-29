@@ -58,8 +58,44 @@ export async function loadMySavedSearches(userId: string): Promise<BuyerSavedSea
   return (data || []) as BuyerSavedSearch[];
 }
 
-// Insert only — a saved search is never edited in place; the
-// buyer saves the current filters again or deletes the old row.
+// Slice 145 — a saved search CAN be edited in place now: the
+// owner updates their own row by id (the migration grants owner
+// UPDATE, and "owner CRUD" in the docs is true in the UI too).
+// The verified write selects the row back; a missing row is an
+// honest error, never a silent no-op.
+export async function updateSavedSearch(
+  userId: string,
+  id: string,
+  criteria: SavedSearchCriteria,
+): Promise<BuyerSavedSearch> {
+  if (!supabaseConfigured || !supabase) {
+    throw new Error(
+      'Supabase is not configured on this deployment, so the search was not updated. Nothing was changed.',
+    );
+  }
+  const { data, error } = await supabase
+    .from('buyer_saved_searches')
+    .update({
+      name: criteria.name?.trim() || savedSearchLabel(criteria),
+      states: (criteria.states || []).map((s) => s.trim().toUpperCase()).filter(Boolean),
+      markets: (criteria.markets || []).map((m) => m.trim()).filter(Boolean),
+      property_types: criteria.property_types || [],
+      min_price: criteria.min_price ?? null,
+      max_price: criteria.max_price ?? null,
+    })
+    .eq('id', id)
+    .eq('user_id', userId)
+    .select(SAVED_SEARCH_SELECT)
+    .single();
+  if (error) throw error;
+  if (!data) throw new Error('The search was not updated — nothing was written.');
+  return data as BuyerSavedSearch;
+}
+
+// A saved search is saved again from the current filters, or
+// deleted; Slice 145 adds in-place update (updateSavedSearch
+// above) so the buyer can also overwrite a saved search with the
+// filters on screen without deleting it first.
 export async function saveSavedSearch(
   userId: string,
   criteria: SavedSearchCriteria,

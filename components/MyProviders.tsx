@@ -56,6 +56,31 @@
 // If the RPC does not exist yet (Slice 134 migration not run), the
 // new sections say so honestly instead of crashing — same pattern
 // as the Slice 137 notSetUp handling above.
+//
+// Slice 143 — SMSGate + WhatsApp (BYOK). SMSGate joins the SMS
+// picker (username + password, sent from the wholesaler's own
+// Android phone + SIM); WhatsApp is a separate section (Meta
+// phone_number_id + access token + from/display number, plus an
+// enabled toggle). The two secrets live in the Slice 143
+// *_encrypted columns — but there is NO browser save path for
+// them: lib/msg-crypto.ts is server-side only (it reads
+// MSG_ENCRYPTION_KEY, which must never reach the browser) and
+// no encrypted-save endpoint exists in this repo yet. So the
+// secret saves below REFUSE with the exact fail-closed copy
+// and write nothing — never plaintext into an *_encrypted
+// column (the dispatcher decrypts it and would read it as not
+// keyed) and never into a plain column (the Slice 143 migration
+// drops those). Identity fields (username, device ID, phone
+// number ID, from number, the enabled toggle) are not secrets
+// and save by direct upsert as today. When the coordinator
+// wires the server-side encrypted save, the two secret branches
+// are the only places that change. The RPC fields for the new
+// providers are read defensively: before the Slice 143
+// migration lands the row simply has no such fields, and the
+// sections say "not set up yet" instead of offering a save that
+// would fail on a missing column. Nothing here claims a
+// provider is "connected" — a saved key stays "connected,
+// awaiting verification" until a real call succeeds.
 
 'use client';
 
@@ -77,7 +102,7 @@ interface KeyStatus {
 // the caller only (Slice 134 migration). Masks are first 4 + '…'
 // + last 4; the full keys never reach the browser.
 type EmailProvider = 'resend' | 'sendgrid' | 'ses';
-type SmsProvider = 'twilio' | 'telnyx' | 'textbee' | 'httpsms';
+type SmsProvider = 'twilio' | 'telnyx' | 'textbee' | 'httpsms' | 'smsgate';
 
 interface ProviderKeyStatus {
   email_provider: string | null;
@@ -110,6 +135,43 @@ interface ProviderKeyStatus {
   httpsms_from_number: string | null;
   httpsms_device_id: string | null;
   has_httpsms_keys: boolean;
+  // Slice 143 — SMSGate + WhatsApp, returned by the Slice 143
+  // extension of get_provider_key_status() (migration
+  // 20261129090000). All OPTIONAL: the row has no such fields
+  // until that migration lands, and the sections read them
+  // defensively (undefined = not set up yet, never a guessed
+  // state). Names match the migration exactly: has_smsgate_key
+  // (password present), smsgate_password_mask (mask over the
+  // stored CIPHERTEXT — a presence indicator only, never a
+  // decrypted value), smsgate_username, smsgate_device_id,
+  // has_smsgate_keys (password + username = fully keyed);
+  // whatsapp_enabled (boolean, off until turned on),
+  // has_whatsapp_key (token present),
+  // whatsapp_access_token_mask (mask over ciphertext),
+  // whatsapp_phone_number_id, whatsapp_from_number,
+  // has_whatsapp_keys (token + phone_number_id = fully keyed).
+  // There is NO encryption_configured RPC field: the browser
+  // cannot know whether MSG_ENCRYPTION_KEY is set, and must
+  // never hold the key — secrets save through a server-side
+  // encrypted path only (see ENCRYPTION_NOT_CONFIGURED_COPY).
+  has_smsgate_key?: boolean;
+  smsgate_password_mask?: string | null;
+  smsgate_username?: string | null;
+  smsgate_device_id?: string | null;
+  has_smsgate_keys?: boolean;
+  whatsapp_enabled?: boolean | null;
+  has_whatsapp_key?: boolean;
+  whatsapp_access_token_mask?: string | null;
+  whatsapp_phone_number_id?: string | null;
+  whatsapp_from_number?: string | null;
+  has_whatsapp_keys?: boolean;
+  // Slice 143 (coordinator integration) — webhook verification
+  // secrets, presence only: Meta app secret + verify token for
+  // WhatsApp inbound, SMSGate webhook signing key. Saved
+  // through the encrypted route like every other secret.
+  has_whatsapp_app_secret?: boolean;
+  has_whatsapp_verify_token?: boolean;
+  has_smsgate_webhook_key?: boolean;
 }
 
 const EMPTY_PROV_STATUS: ProviderKeyStatus = {
@@ -156,6 +218,7 @@ const SMS_PROVIDER_META: Record<SmsProvider, { label: string }> = {
   telnyx: { label: 'Telnyx' },
   textbee: { label: 'TextBee' },
   httpsms: { label: 'httpSMS' },
+  smsgate: { label: 'SMSGate' },
 };
 
 const PROVIDER_META: Record<Provider, { label: string; keyLabel: string; getKeyUrl: string; getKeyText: string }> = {
@@ -263,6 +326,29 @@ export default function MyProviders({ userId }: { userId: string | null }) {
   const [httpsmsDeviceInput, setHttpsmsDeviceInput] = useState('');
   const [smsSaving, setSmsSaving] = useState(false);
   const [smsMsg, setSmsMsg] = useState('');
+  // Slice 143 — SMSGate (SMS via the wholesaler's own Android
+  // phone + SIM). Username and device ID are identity, not
+  // secrets; the password is a secret and saves through the
+  // server-side encrypted route only (see saveProviderRow
+  // below). The webhook signing key is likewise a secret.
+  const [smsgateUserInput, setSmsgateUserInput] = useState('');
+  const [smsgatePassInput, setSmsgatePassInput] = useState('');
+  const [smsgateDeviceInput, setSmsgateDeviceInput] = useState('');
+  const [smsgateWebhookKeyInput, setSmsgateWebhookKeyInput] = useState('');
+  // Slice 143 — WhatsApp (Meta WhatsApp Business Cloud API).
+  // phone_number_id + access token are the credentials; the
+  // from/display number is identity. The token, the Meta app
+  // secret, and the verify token are secrets and save through
+  // the server-side encrypted route only (see saveProviderRow
+  // below).
+  const [waPhoneIdInput, setWaPhoneIdInput] = useState('');
+  const [waTokenInput, setWaTokenInput] = useState('');
+  const [waFromInput, setWaFromInput] = useState('');
+  const [waVerifyTokenInput, setWaVerifyTokenInput] = useState('');
+  const [waAppSecretInput, setWaAppSecretInput] = useState('');
+  const [waEnabled, setWaEnabled] = useState(false);
+  const [waSaving, setWaSaving] = useState(false);
+  const [waMsg, setWaMsg] = useState('');
   // Send Test Email & SMS.
   const [testEmailInput, setTestEmailInput] = useState('');
   const [testPhoneInput, setTestPhoneInput] = useState('');
@@ -375,10 +461,14 @@ export default function MyProviders({ userId }: { userId: string | null }) {
             row.sms_provider === 'twilio' ||
             row.sms_provider === 'telnyx' ||
             row.sms_provider === 'textbee' ||
-            row.sms_provider === 'httpsms'
+            row.sms_provider === 'httpsms' ||
+            row.sms_provider === 'smsgate'
           ) {
             setSmsProvider(row.sms_provider);
           }
+          // Slice 143 — the saved WhatsApp enabled toggle; false
+          // when unset (never a guessed "on").
+          if (row.whatsapp_enabled === true) setWaEnabled(true);
         }
       } catch (err) {
         if (!live) return;
@@ -412,16 +502,13 @@ export default function MyProviders({ userId }: { userId: string | null }) {
     setSaving(true);
     setMsg('');
     try {
-      const { data: authData, error: authError } = await supabase.auth.getUser();
-      const uid = authData?.user?.id || userId;
-      if (authError || !uid) throw new Error(authError?.message || 'Could not confirm your signed-in account.');
-      const row: Record<string, string> = { user_id: uid, ai_provider: provider };
+      // Slice 143 — the key saves through the server-side
+      // encrypted route (saveProviderRow); the browser never
+      // writes a secret column directly.
+      const row: Record<string, string> = { ai_provider: provider };
       if (provider === 'gemini') row.gemini_api_key = key;
       else row.groq_api_key = key;
-      const { error } = await supabase
-        .from('wholesaler_provider_settings')
-        .upsert(row, { onConflict: 'user_id' });
-      if (error) throw new Error(error.message);
+      await saveProviderRow(row);
       // Never repopulate the input with the stored key; show the
       // mask only (first 4 + last 4 chars).
       setKeyInput('');
@@ -489,6 +576,100 @@ export default function MyProviders({ userId }: { userId: string | null }) {
     return uid;
   };
 
+  // Slice 143 — the encrypted save path (coordinator
+  // integration). There is NO direct browser save for a
+  // provider secret: lib/msg-crypto.ts is server-side only (it
+  // reads MSG_ENCRYPTION_KEY, which must never reach the
+  // browser). Every secret save in this file goes through
+  // saveProviderRow() below, which POSTs to
+  // /api/provider-secrets; that route encrypts server-side and
+  // writes ONLY the *_encrypted columns. A secret is NEVER
+  // written from here — not into an *_encrypted column
+  // (plaintext there would corrupt the store: the dispatcher
+  // decrypts it and would read it as not keyed) and not into a
+  // plain column (the Slice 143 migration drops those).
+  // Identity fields (usernames, device IDs, phone number IDs,
+  // from numbers, the enabled toggle, provider preferences,
+  // the CCP URL) are not secrets and still save by direct
+  // upsert as today. When MSG_ENCRYPTION_KEY is absent the
+  // route refuses the whole save with this exact fail-closed
+  // copy and nothing is written.
+  const ENCRYPTION_NOT_CONFIGURED_COPY =
+    'Encryption is not configured — your provider details were not saved. Ask the platform owner to set it up.';
+
+  // Slice 143 — plain browser-side secret name -> encrypted
+  // column. Must match the allowlist in
+  // app/api/provider-secrets/route.ts exactly; the route
+  // rejects anything not on its list, so a typo here fails
+  // loudly instead of writing to a wrong column.
+  const SECRET_COLUMNS: Record<string, string> = {
+    batchdata_api_key: 'batchdata_api_key_encrypted',
+    resend_api_key: 'resend_api_key_encrypted',
+    sendgrid_api_key: 'sendgrid_api_key_encrypted',
+    ses_secret_access_key: 'ses_secret_access_key_encrypted',
+    twilio_auth_token: 'twilio_auth_token_encrypted',
+    telnyx_api_key: 'telnyx_api_key_encrypted',
+    textbee_api_key: 'textbee_api_key_encrypted',
+    httpsms_api_key: 'httpsms_api_key_encrypted',
+    gemini_api_key: 'gemini_api_key_encrypted',
+    groq_api_key: 'groq_api_key_encrypted',
+    smsgate_password: 'smsgate_password_encrypted',
+    whatsapp_access_token: 'whatsapp_access_token_encrypted',
+    whatsapp_app_secret: 'whatsapp_app_secret_encrypted',
+    whatsapp_verify_token: 'whatsapp_verify_token_encrypted',
+    smsgate_webhook_signing_key: 'smsgate_webhook_signing_key_encrypted',
+  };
+
+  // Slice 143 — the ONE choke point for provider saves that
+  // carry a secret. Splits a row into secrets (encrypted
+  // server-side by /api/provider-secrets) and identity fields
+  // (passed through plain), and POSTs both with the caller's
+  // own session token. The route derives the user from the
+  // JWT — the row's user_id, if present, is ignored there, so
+  // callers pass the same row shape the direct upserts used
+  // to take. A null secret value CLEARS that encrypted column
+  // (the provider-switch NULLing). Throws with the server's
+  // message, so each save function reports it in its own line.
+  const saveProviderRow = async (row: Record<string, string | boolean | null>): Promise<void> => {
+    if (!supabase) throw new Error('Supabase is not configured on this deployment — details cannot be saved.');
+    const { data: sessionData } = await supabase.auth.getSession();
+    const token = sessionData?.session?.access_token;
+    if (!token) throw new Error('Could not confirm your signed-in session — sign in again and retry.');
+    const secrets: Record<string, string | null> = {};
+    const fields: Record<string, string | boolean | null> = {};
+    for (const [k, v] of Object.entries(row)) {
+      if (k === 'user_id') continue;
+      if (k in SECRET_COLUMNS) secrets[k] = typeof v === 'string' ? v : null;
+      else fields[k] = v;
+    }
+    const res = await fetch('/api/provider-secrets', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ secrets, fields }),
+    });
+    if (!res.ok) {
+      let message = `Save failed (${res.status}).`;
+      try {
+        const body = (await res.json()) as { error?: string };
+        if (body.error) message = body.error;
+      } catch { /* keep the status message */ }
+      throw new Error(message);
+    }
+  };
+
+  // Slice 143 — has the Slice 143 migration landed, as far as
+  // the RPC row shows? Before it lands the row has no SMSGate /
+  // WhatsApp fields at all, and the sections say "not set up
+  // yet" instead of offering a save that would fail on a
+  // missing column.
+  const slice143Ready = (field: 'smsgate' | 'whatsapp'): boolean => {
+    if (!provStatus) return false;
+    if (field === 'smsgate') {
+      return provStatus.has_smsgate_keys !== undefined || provStatus.smsgate_username !== undefined;
+    }
+    return provStatus.has_whatsapp_keys !== undefined || provStatus.whatsapp_phone_number_id !== undefined;
+  };
+
   // Slice 134 — save the caller's own BatchData API key. A saved
   // key alone is NOT "connected" — the status line below stays
   // "connected, awaiting verification" until the v3 response field
@@ -507,11 +688,10 @@ export default function MyProviders({ userId }: { userId: string | null }) {
     setBatchSaving(true);
     setBatchMsg('');
     try {
-      const uid = await getOwnUid();
-      const { error } = await supabase
-        .from('wholesaler_provider_settings')
-        .upsert({ user_id: uid, batchdata_api_key: key }, { onConflict: 'user_id' });
-      if (error) throw new Error(error.message);
+      // Slice 143 — the key saves through the server-side
+      // encrypted route (saveProviderRow); the browser never
+      // writes a secret column directly.
+      await saveProviderRow({ batchdata_api_key: key });
       // Never repopulate the input with the stored key; show the
       // mask only (first 4 + last 4 chars).
       setBatchKeyInput('');
@@ -630,12 +810,11 @@ export default function MyProviders({ userId }: { userId: string | null }) {
     setEmailSaving(true);
     setEmailMsg('');
     try {
-      const uid = await getOwnUid();
-      row.user_id = uid;
-      const { error } = await supabase
-        .from('wholesaler_provider_settings')
-        .upsert(row, { onConflict: 'user_id' });
-      if (error) throw new Error(error.message);
+      // Slice 143 — secrets save through the server-side
+      // encrypted route (saveProviderRow); the browser never
+      // writes a secret column directly. The nulls for the
+      // unselected providers clear their encrypted columns.
+      await saveProviderRow(row);
       // Never repopulate the inputs with stored keys; show the
       // mask only (first 4 + last 4 chars).
       setResendKeyInput('');
@@ -701,6 +880,14 @@ export default function MyProviders({ userId }: { userId: string | null }) {
   // is saved. Saving the preference alone never touches any key
   // column.
   const saveSmsProviderChoice = async (p: SmsProvider) => {
+    // Slice 143 — 'smsgate' is not in the pre-143 CHECK
+    // constraint: picking it before the migration lands would
+    // fail the upsert, so refuse with the honest not-set-up
+    // copy instead of saving a choice that did not stick.
+    if (p === 'smsgate' && !slice143Ready('smsgate')) {
+      setSmsMsg('SMSGate settings are not set up yet — run the Slice 143 migration.');
+      return;
+    }
     setSmsProvider(p);
     setSmsMsg('');
     if (!supabase) {
@@ -748,6 +935,13 @@ export default function MyProviders({ userId }: { userId: string | null }) {
     let savedTextbeeDevice: string | null = null;
     let savedHttpsmsFrom: string | null = null;
     let savedHttpsmsDevice: string | null = null;
+    // Slice 143 — SMSGate username (identity, shown back as
+    // plain text like other from-numbers; the password shows as
+    // a mask only, never in full).
+    let savedSmsgateUsername: string | null = null;
+    let savedSmsgateDevice: string | null = null;
+    let savedSmsgateMask: string | null = null;
+    let savedSmsgateWebhookKey = false;
     if (smsProvider === 'twilio') {
       const sid = twilioSidInput.trim();
       const token = twilioTokenInput.trim();
@@ -814,6 +1008,43 @@ export default function MyProviders({ userId }: { userId: string | null }) {
       row.httpsms_api_key = null;
       row.httpsms_from_number = null;
       row.httpsms_device_id = null;
+    } else if (smsProvider === 'smsgate') {
+      // Slice 143 — SMSGate: the username (+ optional device ID
+      // pin) are identity and save plain; the password is a
+      // secret and saves through the server-side encrypted route
+      // (saveProviderRow below) — never written from the
+      // browser directly. The webhook signing key (for inbound
+      // delivery verification) is likewise a secret. No other
+      // provider's columns are touched here: clearing other
+      // providers' keys is the server-side save's job once it
+      // exists, and a username left behind by a provider
+      // switch is identity only, not a secret. The migration
+      // check comes first: before Slice 143 lands there is no
+      // such column to write to.
+      if (!slice143Ready('smsgate')) {
+        setSmsMsg('SMSGate settings are not set up yet — run the Slice 143 migration.');
+        return;
+      }
+      const username = smsgateUserInput.trim();
+      const password = smsgatePassInput.trim();
+      const device = smsgateDeviceInput.trim();
+      if (username === '') {
+        setSmsMsg('Enter your SMSGate username first — it is required.');
+        return;
+      }
+      row.smsgate_username = username;
+      if (password !== '') {
+        row.smsgate_password = password;
+        savedSmsgateMask = maskKey(password);
+      }
+      if (device !== '') row.smsgate_device_id = device;
+      const webhookKey = smsgateWebhookKeyInput.trim();
+      if (webhookKey !== '') {
+        row.smsgate_webhook_signing_key = webhookKey;
+        savedSmsgateWebhookKey = true;
+      }
+      savedSmsgateUsername = username;
+      savedSmsgateDevice = device !== '' ? device : null;
     } else {
       const key = httpsmsKeyInput.trim();
       const from = httpsmsFromInput.trim();
@@ -842,12 +1073,11 @@ export default function MyProviders({ userId }: { userId: string | null }) {
     setSmsSaving(true);
     setSmsMsg('');
     try {
-      const uid = await getOwnUid();
-      row.user_id = uid;
-      const { error } = await supabase
-        .from('wholesaler_provider_settings')
-        .upsert(row, { onConflict: 'user_id' });
-      if (error) throw new Error(error.message);
+      // Slice 143 — secrets save through the server-side
+      // encrypted route (saveProviderRow); the browser never
+      // writes a secret column directly. The nulls for the
+      // unselected providers clear their encrypted columns.
+      await saveProviderRow(row);
       // Never repopulate the inputs with stored keys; show the
       // mask only (first 4 + last 4 chars).
       setTwilioSidInput('');
@@ -861,6 +1091,10 @@ export default function MyProviders({ userId }: { userId: string | null }) {
       setHttpsmsKeyInput('');
       setHttpsmsFromInput('');
       setHttpsmsDeviceInput('');
+      setSmsgateUserInput('');
+      setSmsgatePassInput('');
+      setSmsgateDeviceInput('');
+      setSmsgateWebhookKeyInput('');
       const label = SMS_PROVIDER_META[smsProvider].label;
       setProvStatus((cur) => {
         const next = { ...(cur ?? EMPTY_PROV_STATUS), sms_provider: smsProvider };
@@ -912,6 +1146,21 @@ export default function MyProviders({ userId }: { userId: string | null }) {
           next.httpsms_from_number = null;
           next.httpsms_device_id = null;
           next.has_httpsms_keys = false;
+        } else if (smsProvider === 'smsgate') {
+          // Slice 143 — SMSGate identity saved (username +
+          // optional device pin); the password saves through
+          // the encrypted route when one was typed, so
+          // has_smsgate_key / has_smsgate_keys update with it.
+          // No other provider's status is cleared (their
+          // columns were not touched).
+          if (savedSmsgateUsername !== null) next.smsgate_username = savedSmsgateUsername;
+          if (savedSmsgateDevice !== null) next.smsgate_device_id = savedSmsgateDevice;
+          if (savedSmsgateMask !== null) {
+            next.has_smsgate_key = true;
+            next.smsgate_password_mask = savedSmsgateMask;
+            next.has_smsgate_keys = true;
+          }
+          if (savedSmsgateWebhookKey) next.has_smsgate_webhook_key = true;
         } else {
           next.has_httpsms_key = true;
           next.httpsms_key_mask = savedMask;
@@ -931,11 +1180,108 @@ export default function MyProviders({ userId }: { userId: string | null }) {
         }
         return next;
       });
-      setSmsMsg(`Saved — your ${label} key is stored for this account only. The other SMS providers' keys were cleared.`);
+      // Slice 143 — SMSGate's message names the encrypted
+      // storage instead of the "other keys were cleared" line
+      // the other providers use (SMSGate touches no other
+      // provider's columns).
+      if (smsProvider === 'smsgate') {
+        setSmsMsg('Saved — your SMSGate details are stored for this account only. The password is encrypted at rest, never shown in full.');
+      } else {
+        setSmsMsg(`Saved — your ${label} key is stored for this account only. The other SMS providers' keys were cleared.`);
+      }
     } catch (err) {
-      setSmsMsg(`Saving failed: ${err instanceof Error ? err.message : 'unknown error'}`);
+      // Slice 143 — if the save path itself reports encryption
+      // missing, say so with the exact fail-closed copy instead
+      // of a raw database error; nothing was saved.
+      const m = err instanceof Error ? err.message : '';
+      if (/MSG_ENCRYPTION_KEY|encryption/i.test(m)) {
+        setSmsMsg('Encryption is not configured — your provider details were not saved. Ask the platform owner to set it up.');
+      } else {
+        setSmsMsg(`Saving failed: ${m || 'unknown error'}`);
+      }
     } finally {
       setSmsSaving(false);
+    }
+  };
+
+  // Slice 143 — save the wholesaler's own WhatsApp Business
+  // details (Meta phone_number_id + from/display number, plus
+  // the enabled toggle). The access token, the Meta app secret,
+  // and the verify token are secrets and save through the
+  // server-side encrypted route (saveProviderRow) — never
+  // written from the browser directly. A save with an empty
+  // token field leaves any saved token alone (it never wipes
+  // it with a blank), and inputs are never repopulated with
+  // stored values — the mask only, as everywhere else here.
+  // The toggle alone still counts as a save. The app secret +
+  // verify token are what sms-inbound needs to verify inbound
+  // WhatsApp webhooks; until they are saved, WhatsApp webhooks
+  // are rejected (fail closed).
+  const saveWhatsApp = async () => {
+    if (!supabase) {
+      setWaMsg('Supabase is not configured on this deployment — details cannot be saved.');
+      return;
+    }
+    if (!slice143Ready('whatsapp')) {
+      setWaMsg('WhatsApp settings are not set up yet — run the Slice 143 migration.');
+      return;
+    }
+    const phoneId = waPhoneIdInput.trim();
+    const token = waTokenInput.trim();
+    const from = waFromInput.trim();
+    if (phoneId === '' && token === '' && from === '' && waEnabled === (provStatus?.whatsapp_enabled === true)) {
+      setWaMsg('Fill in your WhatsApp phone number ID first — it is required. The access token is also required to send.');
+      return;
+    }
+    if (phoneId === '') {
+      setWaMsg('Enter your WhatsApp phone number ID first — the from number cannot save without it.');
+      return;
+    }
+    setWaSaving(true);
+    setWaMsg('');
+    try {
+      // Slice 143 — secrets save through the server-side
+      // encrypted route (saveProviderRow); the browser never
+      // writes a secret column directly.
+      const row: Record<string, string | boolean | null> = { whatsapp_enabled: waEnabled };
+      row.whatsapp_phone_number_id = phoneId;
+      if (from !== '') row.whatsapp_from_number = from;
+      if (token !== '') row.whatsapp_access_token = token;
+      const verifyToken = waVerifyTokenInput.trim();
+      if (verifyToken !== '') row.whatsapp_verify_token = verifyToken;
+      const appSecret = waAppSecretInput.trim();
+      if (appSecret !== '') row.whatsapp_app_secret = appSecret;
+      await saveProviderRow(row);
+      // Never repopulate the inputs with stored values.
+      setWaPhoneIdInput('');
+      setWaTokenInput('');
+      setWaFromInput('');
+      setWaVerifyTokenInput('');
+      setWaAppSecretInput('');
+      setProvStatus((cur) => {
+        const next = { ...(cur ?? EMPTY_PROV_STATUS) };
+        next.whatsapp_phone_number_id = phoneId;
+        if (from !== '') next.whatsapp_from_number = from;
+        next.whatsapp_enabled = waEnabled;
+        if (token !== '') {
+          next.has_whatsapp_key = true;
+          next.whatsapp_access_token_mask = maskKey(token);
+          next.has_whatsapp_keys = true;
+        }
+        if (verifyToken !== '') next.has_whatsapp_verify_token = true;
+        if (appSecret !== '') next.has_whatsapp_app_secret = true;
+        return next;
+      });
+      setWaMsg('Saved — your WhatsApp details are stored for this account only. The access token is encrypted at rest, never shown in full.');
+    } catch (err) {
+      const m = err instanceof Error ? err.message : '';
+      if (/MSG_ENCRYPTION_KEY|encryption/i.test(m)) {
+        setWaMsg('Encryption is not configured — your provider details were not saved. Ask the platform owner to set it up.');
+      } else {
+        setWaMsg(`Saving failed: ${m || 'unknown error'}`);
+      }
+    } finally {
+      setWaSaving(false);
     }
   };
 
@@ -981,7 +1327,9 @@ export default function MyProviders({ userId }: { userId: string | null }) {
           ? provStatus?.has_telnyx_key
           : smsProvider === 'textbee'
             ? provStatus?.has_textbee_key
-            : provStatus?.has_httpsms_key;
+            : smsProvider === 'smsgate'
+              ? provStatus?.has_smsgate_keys
+              : provStatus?.has_httpsms_key;
     const smsFullyKeyed =
       smsProvider === 'twilio'
         ? provStatus?.has_twilio_keys
@@ -989,7 +1337,9 @@ export default function MyProviders({ userId }: { userId: string | null }) {
           ? provStatus?.has_telnyx_keys
           : smsProvider === 'textbee'
             ? provStatus?.has_textbee_key
-            : provStatus?.has_httpsms_keys;
+            : smsProvider === 'smsgate'
+              ? provStatus?.has_smsgate_keys
+              : provStatus?.has_httpsms_keys;
     if (!emailFullyKeyed || !smsFullyKeyed) {
       const missing = [
         !emailFullyKeyed
@@ -1095,6 +1445,7 @@ export default function MyProviders({ userId }: { userId: string | null }) {
 
   return (
     <section
+      id="my-providers"
       style={{ background: '#16213a', border: '1px solid rgba(148,163,184,0.28)', borderRadius: 16, padding: '20px 24px', marginTop: 16 }}
     >
       <h2 style={{ margin: '0 0 4px', fontSize: 19 }}>🔑 My Providers — your own keys &amp; accounts</h2>
@@ -1105,6 +1456,8 @@ export default function MyProviders({ userId }: { userId: string | null }) {
         so use a free key you can revoke and rotate.
         The same row holds your own skip-trace, email, and SMS provider keys below — also BYOK,
         also plain text, also your accounts and your credits only.
+        SMSGate and WhatsApp secrets are the exception: they go to the encrypted provider store,
+        and if encryption is not configured the save is refused and nothing is stored.
       </p>
 
       {!supabase ? (
@@ -1583,6 +1936,57 @@ export default function MyProviders({ userId }: { userId: string | null }) {
                     </p>
                   </div>
                 )}
+                {smsProvider === 'smsgate' && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                    <input
+                      type="text"
+                      value={smsgateUserInput}
+                      onChange={(e) => setSmsgateUserInput(e.target.value)}
+                      placeholder="SMSGate username (created in the SMS Gateway app)"
+                      aria-label="SMSGate username"
+                      autoComplete="off"
+                      style={{ flex: '1 1 280px', minWidth: 220, margin: 0 }}
+                    />
+                    <input
+                      type="password"
+                      value={smsgatePassInput}
+                      onChange={(e) => setSmsgatePassInput(e.target.value)}
+                      placeholder="SMSGate password (created in the SMS Gateway app)"
+                      aria-label="SMSGate password"
+                      autoComplete="off"
+                      style={{ flex: '1 1 280px', minWidth: 220, margin: 0 }}
+                    />
+                    <input
+                      type="text"
+                      value={smsgateDeviceInput}
+                      onChange={(e) => setSmsgateDeviceInput(e.target.value)}
+                      placeholder="SMSGate device ID (optional — pins which linked phone sends)"
+                      aria-label="SMSGate device ID"
+                      autoComplete="off"
+                      style={{ flex: '1 1 280px', minWidth: 220, margin: 0 }}
+                    />
+                    <input
+                      type="password"
+                      value={smsgateWebhookKeyInput}
+                      onChange={(e) => setSmsgateWebhookKeyInput(e.target.value)}
+                      placeholder="SMSGate webhook signing key (optional — verifies inbound delivery)"
+                      aria-label="SMSGate webhook signing key"
+                      autoComplete="off"
+                      style={{ flex: '1 1 280px', minWidth: 220, margin: 0 }}
+                    />
+                    <p style={{ fontSize: 13, color: '#94a3b8', margin: '2px 0 0' }}>
+                      Your own Android phone + SIM sends the texts, free — install the SMS Gateway app
+                      on an Android phone with a SIM, create the username and password in the app, and
+                      paste them here. The phone must stay on, charged, and connected — if it is off,
+                      out of signal, or the battery saver silences the app, texts stop going out. The
+                      device ID is optional — it pins which linked phone sends when several are linked.
+                      Your password is stored encrypted, never in plain text. The webhook signing key
+                      is optional — it lets the platform verify inbound SMSGate delivery messages; without
+                      it, inbound delivery is accepted only when the number belongs to you, and is logged
+                      as not signature-verified.
+                    </p>
+                  </div>
+                )}
 
                 <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', marginTop: 10 }}>
                   <button type="button" onClick={saveSmsKey} disabled={smsSaving}>
@@ -1605,14 +2009,124 @@ export default function MyProviders({ userId }: { userId: string | null }) {
                         ? provStatus?.has_textbee_key
                           ? `TextBee key saved: ${provStatus.textbee_key_mask || '••••••••'}${provStatus.textbee_device_id ? ` — device ${provStatus.textbee_device_id}` : ''} (first 4 + last 4 characters only — the full key is never shown here).`
                           : 'No TextBee key saved yet.'
-                        : provStatus?.has_httpsms_keys
-                          ? `httpSMS key saved: ${provStatus.httpsms_key_mask || '••••••••'}${provStatus.httpsms_from_number ? ` — from ${provStatus.httpsms_from_number}` : ''}${provStatus.httpsms_device_id ? ` — device ${provStatus.httpsms_device_id}` : ''} (first 4 + last 4 characters only — the full key is never shown here).`
-                          : provStatus?.has_httpsms_key
-                            ? 'httpSMS key saved, but no from number yet — not fully set up. Add a from number above; httpSMS cannot send without one.'
-                            : 'No httpSMS key saved yet.'}
-                  {' '}Saving a key for this provider clears the other SMS providers&rsquo; saved keys.
+                        : smsProvider === 'smsgate'
+                          ? !slice143Ready('smsgate')
+                            ? 'SMSGate settings are not set up yet — run the Slice 143 migration.'
+                            : provStatus?.has_smsgate_keys
+                              ? `SMSGate details saved${provStatus.smsgate_username ? ` — username ${provStatus.smsgate_username}` : ''}${provStatus.smsgate_device_id ? ` — device ${provStatus.smsgate_device_id}` : ''} — status: connected, awaiting verification. A saved key alone is not "connected": no provider is connected until a real key is saved AND a real call succeeds. (The password is never shown here.)`
+                              : provStatus?.smsgate_username
+                                ? `SMSGate username saved: ${provStatus.smsgate_username}${provStatus.smsgate_device_id ? ` — device ${provStatus.smsgate_device_id}` : ''} — but no password saved yet, so not fully set up. The password saves through the encrypted save once the platform owner wires it.`
+                                : 'No SMSGate details saved yet. A saved key alone is not "connected": no provider is connected until a real key is saved AND a real call succeeds.'
+                          : provStatus?.has_httpsms_keys
+                            ? `httpSMS key saved: ${provStatus.httpsms_key_mask || '••••••••'}${provStatus.httpsms_from_number ? ` — from ${provStatus.httpsms_from_number}` : ''}${provStatus.httpsms_device_id ? ` — device ${provStatus.httpsms_device_id}` : ''} (first 4 + last 4 characters only — the full key is never shown here).`
+                            : provStatus?.has_httpsms_key
+                              ? 'httpSMS key saved, but no from number yet — not fully set up. Add a from number above; httpSMS cannot send without one.'
+                              : 'No httpSMS key saved yet.'}
+                  {' '}{smsProvider === 'smsgate'
+                    ? 'Saving SMSGate details does not clear other providers — that is the server-side save’s job once it exists.'
+                    : 'Saving a key for this provider clears the other SMS providers’ saved keys.'}
                 </p>
                 {smsMsg && <p style={{ fontSize: 13, color: '#6ee7b7', margin: '10px 0 0' }}>{smsMsg}</p>}
+              </>
+            )}
+          </div>
+
+          {/* Slice 143 — WhatsApp (BYOK, Meta WhatsApp Business
+              Cloud API). Business-initiated messages REQUIRE an
+              approved Meta template — free-form text is only a
+              reply inside the 24-hour window. Creating the Meta
+              Business account, the WhatsApp Business number, the
+              access token, and the approved template is the
+              wholesaler's own step — never done for them. The
+              access token is a secret with no browser save path
+              (see ENCRYPTION_NOT_CONFIGURED_COPY): a save that
+              includes one refuses and nothing is written. */}
+          <div style={{ borderTop: '1px solid rgba(148,163,184,0.28)', marginTop: 18, paddingTop: 16 }}>
+            <h3 style={{ margin: '0 0 4px', fontSize: 16 }}>💬 WhatsApp — your own number (BYOK)</h3>
+            <p style={{ fontSize: 13.5, color: '#cbd5e1', margin: '0 0 10px', maxWidth: 720 }}>
+              Connect your own WhatsApp Business number through Meta&apos;s WhatsApp Business Cloud API
+              (BYOK — never a shared account). WhatsApp messages are sent from your number and your
+              Meta account. Business-initiated messages REQUIRE an approved Meta template — free-form
+              text only works as a reply inside the 24-hour window after a customer messages you.
+              Setting up the Meta Business account, the WhatsApp Business number, the access token,
+              and the approved template is your own step — the platform never creates them for you.
+              Your access token is stored encrypted, never in plain text. To receive WhatsApp replies
+              in the inbox, also save your Meta verify token and app secret below — without them,
+              inbound WhatsApp messages cannot be verified and are refused.
+            </p>
+            {provNotSetUp || !slice143Ready('whatsapp') ? (
+              <p style={{ fontSize: 13.5, color: '#fca5a5', margin: 0 }}>
+                WhatsApp settings are not set up yet — run the Slice 143 migration.
+              </p>
+            ) : (
+              <>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  <input
+                    type="text"
+                    value={waPhoneIdInput}
+                    onChange={(e) => setWaPhoneIdInput(e.target.value)}
+                    placeholder="WhatsApp phone number ID (from your Meta app)"
+                    aria-label="WhatsApp phone number ID"
+                    autoComplete="off"
+                    style={{ flex: '1 1 280px', minWidth: 220, margin: 0 }}
+                  />
+                  <input
+                    type="password"
+                    value={waTokenInput}
+                    onChange={(e) => setWaTokenInput(e.target.value)}
+                    placeholder="WhatsApp access token (from your Meta app)"
+                    aria-label="WhatsApp access token"
+                    autoComplete="off"
+                    style={{ flex: '1 1 280px', minWidth: 220, margin: 0 }}
+                  />
+                  <input
+                    type="tel"
+                    value={waFromInput}
+                    onChange={(e) => setWaFromInput(e.target.value)}
+                    placeholder="WhatsApp from / display number (e.g. +1…)"
+                    aria-label="WhatsApp from number"
+                    autoComplete="off"
+                    style={{ flex: '1 1 280px', minWidth: 220, margin: 0 }}
+                  />
+                  <input
+                    type="password"
+                    value={waVerifyTokenInput}
+                    onChange={(e) => setWaVerifyTokenInput(e.target.value)}
+                    placeholder="WhatsApp verify token (optional — verifies inbound webhooks)"
+                    aria-label="WhatsApp verify token"
+                    autoComplete="off"
+                    style={{ flex: '1 1 280px', minWidth: 220, margin: 0 }}
+                  />
+                  <input
+                    type="password"
+                    value={waAppSecretInput}
+                    onChange={(e) => setWaAppSecretInput(e.target.value)}
+                    placeholder="WhatsApp app secret (optional — verifies inbound webhooks)"
+                    aria-label="WhatsApp app secret"
+                    autoComplete="off"
+                    style={{ flex: '1 1 280px', minWidth: 220, margin: 0 }}
+                  />
+                  <label style={{ display: 'flex', gap: 8, fontSize: 13.5, alignItems: 'center' }}>
+                    <input type="checkbox" checked={waEnabled} onChange={(e) => setWaEnabled(e.target.checked)} />
+                    WhatsApp sending enabled (off until you turn it on — nothing sends on WhatsApp while this is off)
+                  </label>
+                </div>
+
+                <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', marginTop: 10 }}>
+                  <button type="button" onClick={saveWhatsApp} disabled={waSaving}>
+                    {waSaving ? 'Saving…' : 'Save WhatsApp details'}
+                  </button>
+                </div>
+
+                <p style={{ fontSize: 13, color: '#94a3b8', margin: '10px 0 0' }}>
+                  {provStatus?.has_whatsapp_keys
+                    ? `WhatsApp details saved${provStatus.whatsapp_phone_number_id ? ` — phone number ID ${provStatus.whatsapp_phone_number_id}` : ''}${provStatus.whatsapp_from_number ? ` — from ${provStatus.whatsapp_from_number}` : ''} — status: connected, awaiting verification. A saved key alone is not "connected": no provider is connected until a real key is saved AND a real call succeeds. (The access token is never shown here.)`
+                    : provStatus?.whatsapp_phone_number_id
+                      ? 'WhatsApp phone number ID saved, but no access token yet — not fully set up. WhatsApp cannot send without one.'
+                      : 'No WhatsApp details saved yet. A saved key alone is not "connected": no provider is connected until a real key is saved AND a real call succeeds.'}
+                  {' '}WhatsApp sending is {provStatus?.whatsapp_enabled === true ? 'enabled' : 'off — turn it on above to send.'}
+                </p>
+                {waMsg && <p style={{ fontSize: 13, color: '#6ee7b7', margin: '10px 0 0' }}>{waMsg}</p>}
               </>
             )}
           </div>

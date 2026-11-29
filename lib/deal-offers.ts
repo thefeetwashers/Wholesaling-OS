@@ -92,6 +92,15 @@ function cleanOfferInput(input: DealOfferInput): { offer_price: number; emd_amou
 
 // A signed-in buyer submits an offer on a published deal. The
 // buyer_id is the caller's own id — RLS refuses anything else.
+//
+// Slice 145 (audit minor) — lib-level status check, matching the
+// deal page guard + the DB trigger: offers are open only while
+// the deal is Active ('Active' | 'Under Contract' | 'Sold',
+// migration 20261117144000). A missing status reads as Active,
+// same as the page. If the status cannot be read at all, the
+// insert still goes to the DB trigger, which refuses offers on
+// non-Active deals — this check is the friendly early refusal,
+// not the only gate.
 export async function submitOffer(
   userId: string,
   dealId: string,
@@ -99,6 +108,20 @@ export async function submitOffer(
 ): Promise<DealOffer> {
   const client = requireSupabase();
   const clean = cleanOfferInput(input);
+  const { data: dealRow, error: dealErr } = await client
+    .from('published_deals')
+    .select('status')
+    .eq('id', dealId)
+    .maybeSingle();
+  if (!dealErr) {
+    if (!dealRow) {
+      throw new Error('This deal could not be found — it may be unpublished, or the deal id is wrong.');
+    }
+    const dealStatus = (dealRow as { status?: string | null }).status || 'Active';
+    if (dealStatus !== 'Active') {
+      throw new Error(`This deal is ${dealStatus}, so offers are closed — offers are open only while a deal is Active.`);
+    }
+  }
   const { data, error } = await client
     .from('deal_offers')
     .insert({ deal_id: dealId, buyer_id: userId, status: 'pending', ...clean })

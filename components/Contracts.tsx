@@ -131,6 +131,12 @@ export default function Contracts({ userId, userEmail }: { userId: string | null
   };
   const [view, setView] = useState<'seller' | 'buyer' | 'title' | null>(null);
   const bcLocked = !canSignBC(c);
+  // Slice 145 (audit minor) — the old pipeline's print gate, the
+  // same gate the generator uses: no contract view is shown (and
+  // nothing can be printed or shared from it) until the contract
+  // price and the assignment fee are entered. A blank figure is
+  // never shown as a contract term.
+  const pipelineMoneyReady = c.contract_price != null && c.assignment_fee != null;
 
   const setStatus = (key: 'ab_status' | 'bc_status', v: SigStatus) => setC({ ...c, [key]: v });
 
@@ -146,7 +152,8 @@ export default function Contracts({ userId, userEmail }: { userId: string | null
       <p style={{ fontSize: 13, color: '#94a3b8' }}>
         Step 1 A-B to seller at verbal agreement (price only). Step 2 JV between wholesalers BEFORE marketing.
         Step 3 B-C to buyer ONLY after A-B is Signed. Step 4 title package via email handoff.
-        Sending is a copy/mailto composer + manual status — no auto-send, no real e-sign.
+        Sending is a copy/mailto composer + manual status — no auto-send. Sign by typed name inside your portal,
+        with a timestamped record.
         <strong> Attorney review required before use.</strong>
       </p>
       <div style={{ display: 'grid', gap: 8, maxWidth: 520 }}>
@@ -170,15 +177,23 @@ export default function Contracts({ userId, userEmail }: { userId: string | null
       </div>
       <div style={{ marginTop: 12 }}>
         <button onClick={saveCurrentDeal}>Save deal to Supabase</button>{' '}
-        <button onClick={() => setView('seller')}>Show A-B (seller view)</button>{' '}
-        <button onClick={() => setView('buyer')} disabled={bcLocked}>Show B-C (buyer view)</button>{' '}
-        <button onClick={() => setView('title')}>Show title package</button>
+        <button onClick={() => setView('seller')} disabled={!pipelineMoneyReady}>Show A-B (seller view)</button>{' '}
+        <button onClick={() => setView('buyer')} disabled={bcLocked || !pipelineMoneyReady}>Show B-C (buyer view)</button>{' '}
+        <button onClick={() => setView('title')} disabled={!pipelineMoneyReady}>Show title package</button>
+        {!pipelineMoneyReady && (
+          <p style={{ fontSize: 12.5, color: '#fbbf24', margin: '6px 0 0' }}>
+            Enter the contract price and the assignment fee before showing or printing a contract — a blank figure is never shown as a contract term.
+          </p>
+        )}
       </div>
-      {view === 'seller' && <pre style={{ whiteSpace: 'pre-wrap', background: '#0f172a', padding: 12, borderRadius: 8 }}>{sellerView(c)}</pre>}
-      {view === 'buyer' && <pre style={{ whiteSpace: 'pre-wrap', background: '#0f172a', padding: 12, borderRadius: 8 }}>{buyerView(c)}</pre>}
-      {view === 'title' && <pre style={{ whiteSpace: 'pre-wrap', background: '#0f172a', padding: 12, borderRadius: 8 }}>{titlePackage(c)}</pre>}
+      {view && !pipelineMoneyReady && (
+        <p style={{ fontSize: 13, color: '#fbbf24' }}>Enter the contract price and the assignment fee before showing a contract — a blank figure is never shown as a contract term.</p>
+      )}
+      {view === 'seller' && pipelineMoneyReady && <pre style={{ whiteSpace: 'pre-wrap', background: '#0f172a', padding: 12, borderRadius: 8 }}>{sellerView(c)}</pre>}
+      {view === 'buyer' && pipelineMoneyReady && <pre style={{ whiteSpace: 'pre-wrap', background: '#0f172a', padding: 12, borderRadius: 8 }}>{buyerView(c)}</pre>}
+      {view === 'title' && pipelineMoneyReady && <pre style={{ whiteSpace: 'pre-wrap', background: '#0f172a', padding: 12, borderRadius: 8 }}>{titlePackage(c)}</pre>}
       <p style={{ fontSize: 13, color: '#94a3b8' }}>Mode: {mode === 'synced' ? 'Deals synced to Supabase (your rows only, RLS)' : 'Local only — sign in with Supabase configured to save deals.'}{savedMsg ? ` ${savedMsg}` : ''}</p>
-      {deals.length > 0 && <ul>{deals.map((d) => <li key={d.id || ''}>{(d.documents as { property_address?: string } | undefined)?.property_address || 'Deal'} — {d.contract_type}, {d.contract_price != null ? `$${d.contract_price}` : 'price not given'}, fee {d.assignment_fee != null ? `$${d.assignment_fee}` : 'not given'}, status {d.status}<br /><span style={{ fontSize: 12, color: '#94a3b8' }}>Deal ID: {d.id} — share this with your seller so they can link and sign in their portal.</span></li>)}</ul>}
+      {deals.length > 0 && <ul>{deals.map((d) => <li key={d.id || ''}>{(d.documents as { property_address?: string } | undefined)?.property_address || 'Deal'} — {d.contract_type}, {d.contract_price != null ? `$${d.contract_price}` : 'price not given'}, fee {d.assignment_fee != null ? `$${d.assignment_fee}` : 'not given'}, status {d.status}<br /><span style={{ fontSize: 12, color: '#94a3b8' }}>Deal ID: {d.id} — share this with your seller so they can link and sign by typed name in their portal, with a timestamped record.</span></li>)}</ul>}
 
       {(isOperator || fundingRequests.length > 0) && (
         <section style={{ background: '#0f172a', padding: 16, borderRadius: 10, marginTop: 16 }}>

@@ -19,9 +19,11 @@ export function statesFromInput(input: string): string[] {
 
 export async function loadBuyers(userId: string): Promise<BuyerRow[] | null> {
   if (!supabaseConfigured || !supabase) return null;
+  // Slice 145 — explicit columns only, never select('*') on a buyer
+  // table (the legacy buyers rows carry the owner's own buyers).
   const { data, error } = await supabase
     .from('buyers')
-    .select('*')
+    .select('id, owner_id, name, buyer_type, states, buy_box, tier, verified_pof, created_at')
     .eq('owner_id', userId)
     .order('created_at', { ascending: false });
   if (error) throw error;

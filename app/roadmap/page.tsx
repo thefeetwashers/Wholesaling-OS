@@ -55,27 +55,62 @@ export default function RoadmapPage() {
             agent pocket-listing intake with approve &amp; promote, two realtor scripts, the bulk
             Florida parcel enricher with a per-state registry, and CSV export on both tables.
           </li>
+          <li style={li}>
+            <strong>Slice 134 — bring-your-own-provider store &amp; dispatcher (Nov 21, 2026, commit 01b0045).</strong> The
+            per-wholesaler provider store (each wholesaler brings their own email, SMS, and skip-trace accounts),
+            the dispatcher behind &ldquo;Broadcast to My BYOK Buyers&rdquo; and the send-invite-blast, the two-way SMS
+            inbox, and the throttled batch blaster.
+          </li>
+          <li style={li}>
+            <strong>Slice 136 — audit fixes (Nov 17, 2026, commit c26b6a8).</strong> Phantom-zero KPIs now report
+            honest error states, the Stripe webhook rewritten, the buy-box stores merged, contact-reveal RPCs,
+            and the homepage wording corrected to what the code actually proves.
+          </li>
+          <li style={li}>
+            <strong>Slice 137 — AI Wholesale Copilot (Nov 17, 2026, commit 77e1212).</strong> Bring-your-own-key
+            AI copilot (Gemini / Groq) with a unified provider store and a floating widget.
+          </li>
+          <li style={li}>
+            <strong>Slice 138 — RLS infinite-recursion fix (Nov 17, 2026, commit 88a1aa3).</strong> Security-definer
+            helpers break the funding-requests / lender-boxes policy loop, so the Capital &amp; Lending Partner
+            Desk loads instead of erroring.
+          </li>
+          <li style={li}>
+            <strong>Slice 139 — Amazon Connect softphone (Nov 17, 2026, commit e871367).</strong> Bring-your-own-key
+            floating dialer with click-to-call and a post-call modal. No AWS Connect instance exists yet, so
+            no live call has been placed.
+          </li>
+          <li style={li}>
+            <strong>Slice 140 — founder billing exemption (Nov 17, 2026, commit e0d487a).</strong> The founder
+            never pays the $150/mo fee: the banner says so, and Stripe skips exempt rows.
+          </li>
+          <li style={li}>
+            <strong>Slice 141 — audit fixes (Nov 19, 2026, commit b181fe8).</strong> Pre-filled money emptied,
+            proof-of-funds / offer / contact-reveal database guards, the billing self-exempt hole closed with
+            a durable exemption, and the admin change-plan action working.
+          </li>
         </ul>
 
         <h3>Being worked on now</h3>
         <ul style={{ paddingLeft: 20 }}>
           <li style={li}>
-            <strong>Slice 136 — audit fixes.</strong> Homepage wording corrected to what the code
-            actually proves (buyer tiers, contract signing, county code-enforcement coverage,
-            script counts), the sitemap completed with the missing public routes, this roadmap
-            page, the go-live checklist refreshed to the real current state, and the lender
-            desk&apos;s packet load reporting the database&apos;s real error instead of a generic line.
+            <strong>Slice 145 — fix-first slice from the November 29 audit.</strong> Phantom zeros in the
+            dashboard and scoreboard, the missing-profile state (loading vs no profile row), the
+            trial/billing single source of truth, the stale ledger / README / roadmap record, dead invite
+            attribution, saved-search editing, lender and title join doors, and the small honesty fixes
+            (auction-feed qualification, retention wording, referral naming, empty buy-box labelling).
+            Built, unpushed — it ships with Slices 142–144 once the GitHub App access fix lands.
           </li>
         </ul>
 
         <h3>Next</h3>
         <ul style={{ paddingLeft: 20 }}>
           <li style={li}>
-            <strong>Slice 134 — bring-your-own-provider store &amp; dispatcher.</strong> Slice 134 was
-            held back while Slice 135 shipped, so it comes next: the per-wholesaler provider
-            store (each wholesaler brings their own email, SMS, and skip-trace accounts) and the
-            dispatcher behind &ldquo;Broadcast to My BYOK Buyers&rdquo; and the send-invite-blast. No
-            date promised.
+            <strong>Slices 142–144 — built, unpushed, awaiting the GitHub App access fix.</strong> Slice 142
+            (buyer types: cash buyer, investor, hedge fund, landlord, builder, with hedge funds never
+            blasted), Slice 143 (encrypted BYOK messaging: SMSGate + WhatsApp), and Slice 144 (shareable
+            deal portfolios with a fund-ready checklist). All three are file-only until the push goes
+            through; no date promised.
           </li>
         </ul>
 

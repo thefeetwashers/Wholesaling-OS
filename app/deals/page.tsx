@@ -31,7 +31,9 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { supabase } from '../../lib/supabase';
 import { fetchPublishedDeals, DEAL_CONDITIONS, type PublishedDeal } from '../../lib/published-deals';
+import { fetchFundReadyMap } from '../../lib/fund-ready';
 import DealStatusBadge from '../../components/DealStatusBadge';
+import FundReadyBadge from '../../components/FundReadyBadge';
 import CopyDealToOblButton from '../../components/CopyDealToOblButton';
 
 const money = (n: number | null | undefined): string =>
@@ -55,6 +57,10 @@ function arvRange(d: PublishedDeal): string {
 
 export default function DealsPage() {
   const [deals, setDeals] = useState<PublishedDeal[]>([]);
+  // Slice 144 — fund-ready (all five checklist flags true) by
+  // deal id. Empty pre-migration: no badge renders, never a
+  // wrong one.
+  const [fundReady, setFundReady] = useState<Record<string, boolean>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [market, setMarket] = useState('');
@@ -83,6 +89,11 @@ export default function DealsPage() {
         search: search.trim() || undefined,
       });
       setDeals(rows);
+      // Slice 144 — fund-ready badges for the loaded cards.
+      // A failed/missing-column read is an empty map (no badges).
+      fetchFundReadyMap(rows.map((r) => r.id || '').filter(Boolean))
+        .then((map) => setFundReady(Object.fromEntries(map)))
+        .catch(() => setFundReady({}));
     } catch (e) {
       setError((e as Error)?.message || 'Deals could not be loaded just now.');
     } finally {
@@ -262,6 +273,10 @@ export default function DealsPage() {
                 <span style={{ fontSize: 20, fontWeight: 800 }}>{money(d.asking_price)}</span>
                 <DealStatusBadge status={status} />
               </div>
+              {/* Slice 144 — Fund-ready badge on the deal card,
+                  with the honest copy. Renders nothing unless all
+                  five checklist flags are true. */}
+              {d.id && fundReady[d.id] === true && <FundReadyBadge fundReady />}
               <Link href={`/deals/${d.id}`} style={{ textDecoration: 'none', color: 'inherit', display: 'block' }}>
               <div style={{ fontSize: 16, fontWeight: 700, marginTop: 6 }}>
                 {typeIcon(d.property_type)} {d.city || 'City not given'}

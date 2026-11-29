@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { supabaseConfigured } from '../lib/supabase';
 import { loadDeals, type DealRow } from '../lib/deals';
 import { createListingForDeal, createEscrowFile, loadEscrowFilesForDeal, loadMilestonesForFiles, updateEscrowFileStatus, addEscrowMilestone, setEscrowOutcome, type EscrowFileRow } from '../lib/escrow';
+import { loadTitleCompanies, type TitleCompanyRow } from '../lib/directories';
 import DealAutopsy, { AutopsyLessons } from './DealAutopsy';
 import DealReviews from './DealReviews';
 import ClosingCertificate from './ClosingCertificate';
@@ -30,12 +31,19 @@ const MILESTONES = [
 ];
 
 export default function Escrow({ userId }: { userId: string | null }) {
-  // Slice 141 audit fix: money fields start blank — no pre-filled price
-  // or fee. A save must use only figures the wholesaler actually typed.
+  // Slice 141 audit fix, corrected Slice 145: price, fee, and EMD
+  // are filled from the selected deal's real contract_price /
+  // assignment_fee / emd_amount when the deal carries them —
+  // editable, never invented. A blank field means the deal carries
+  // no figure for it, and the save blocks until price, fee, and
+  // EMD are all entered (an escrow file is never saved with EMD $0).
   const [price, setPrice] = useState('');
   const num = (v: string) => { const n = Number(v); return Number.isFinite(n) && n >= 0 ? n : 0; };
   const [deals, setDeals] = useState<DealRow[]>([]);
   const [dealId, setDealId] = useState('');
+  const [emd, setEmd] = useState('');
+  const [titleCompanies, setTitleCompanies] = useState<TitleCompanyRow[] | null>(null);
+  const [titleCompanyId, setTitleCompanyId] = useState('');
   const [files, setFiles] = useState<EscrowFileRow[]>([]);
   const [milestones, setMilestones] = useState<Record<string, string[]>>({});
   const [savedMsg, setSavedMsg] = useState('');
@@ -44,6 +52,11 @@ export default function Escrow({ userId }: { userId: string | null }) {
     if (userId && supabaseConfigured) {
       loadDeals(userId).then((rows) => { if (rows) setDeals(rows); }).catch(() => {});
       loadMyProfile(userId).then((p) => setMyEmail(p?.email || null)).catch(() => {});
+      // Slice 145 (audit A15) — the wholesaler's title companies,
+      // from the title_companies table. Null means they could not
+      // be loaded (not configured, or the read failed); an empty
+      // list means none are on file. Never a fake default.
+      loadTitleCompanies().then((r) => { if (r) setTitleCompanies(r); }).catch(() => {});
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [userId]);
@@ -61,11 +74,15 @@ export default function Escrow({ userId }: { userId: string | null }) {
   const saveEscrow = async () => {
     if (!dealId || !userId || !supabaseConfigured) { setSavedMsg('Pick a saved deal and sign in to save escrow.'); return; }
     if (price === '' || fee === '') { setSavedMsg('Enter a contract price and an assignment fee before saving — a blank figure is never saved as a listing price.'); return; }
+    // Slice 145 (audit A13) — the picked deal may carry no EMD.
+    // Block the save and ask for the EMD instead of defaulting
+    // to 0: an escrow file must never claim "EMD required $0".
+    if (emd === '' || !Number.isFinite(Number(emd)) || Number(emd) <= 0) { setSavedMsg('This deal has no EMD on file — type the agreed EMD amount before saving. An escrow file is never saved with EMD $0.'); return; }
     const listing = await createListingForDeal(userId, dealId, num(price) + num(fee)).catch(() => null);
     if (!listing) { setSavedMsg('Save failed — check sign-in and try again.'); return; }
-    const selectedDeal = deals.find((d) => d.id === dealId);
-    const file = await createEscrowFile(userId, listing.id, selectedDeal?.emd_amount ?? 0, deadline || null).catch(() => null);
-    if (!file || !file.id) { setSavedMsg('Listing created but escrow file failed — check the listings table.'); return; }
+    let escrowErr = '';
+    const file = await createEscrowFile(userId, listing.id, Number(emd), deadline || null, { titleCompanyId: titleCompanyId || null }).catch((e: unknown) => { escrowErr = e instanceof Error ? e.message : 'Escrow file save failed.'; return null; });
+    if (!file || !file.id) { setSavedMsg(escrowErr || 'Listing created but escrow file failed — check the listings table.'); return; }
     const recorded: string[] = [];
     for (let i = 0; i <= step && i < MILESTONES.length; i++) {
       await addEscrowMilestone(userId, file.id, MILESTONES[i]).catch(() => {});
@@ -86,14 +103,27 @@ export default function Escrow({ userId }: { userId: string | null }) {
   return (
     <section style={{ background: '#1e293b', padding: 20, borderRadius: 12, marginTop: 24 }}>
       <h2>Title Escrow Tracker</h2>
-      <label>Deal (saved in Supabase): <select value={dealId} onChange={(e) => { const id = e.target.value; setDealId(id); const d = deals.find((x) => x.id === id); if (d?.contract_price != null) setPrice(String(d.contract_price)); if (d?.assignment_fee != null) setFee(String(d.assignment_fee)); }}><option value="">— pick a deal —</option>{deals.map((d) => <option key={d.id} value={d.id}>{(d.documents as { property_address?: string } | undefined)?.property_address || d.id} — {d.contract_type}</option>)}</select></label>
+      <label>Deal (saved in Supabase): <select value={dealId} onChange={(e) => { const id = e.target.value; setDealId(id); const d = deals.find((x) => x.id === id); if (d?.contract_price != null) setPrice(String(d.contract_price)); if (d?.assignment_fee != null) setFee(String(d.assignment_fee)); if (d?.emd_amount != null) setEmd(String(d.emd_amount)); else setEmd(''); }}><option value="">— pick a deal —</option>{deals.map((d) => <option key={d.id} value={d.id}>{(d.documents as { property_address?: string } | undefined)?.property_address || d.id} — {d.contract_type}</option>)}</select></label>
       <p style={{ fontSize: 13, color: '#94a3b8' }}>{savedMsg || 'Save creates a marketplace listing, then an escrow file, then append-only milestone rows.'}</p>
       <p style={{ fontSize: 13, color: '#94a3b8' }}>Milestones are advanced by you, by hand. Nothing here talks to a title company system. Milestones saved to Supabase are append-only — they are inserted, never edited or deleted.</p>
       <label>Contract price $ <input type="number" placeholder="Not provided" value={price} onChange={(e) => setPrice(e.target.value)} /></label>{' '}
       <label>Assignment fee $ <input type="number" placeholder="Not provided" value={fee} onChange={(e) => setFee(e.target.value)} /></label>{' '}
-      <label>Referral $ <input type="number" placeholder="Not provided" value={referral} onChange={(e) => setReferral(e.target.value)} /></label>
+      <label>Referral $ <input type="number" placeholder="Not provided" value={referral} onChange={(e) => setReferral(e.target.value)} /></label>{' '}
+      <label>EMD $ <input type="number" placeholder="Not provided" value={emd} onChange={(e) => setEmd(e.target.value)} /></label>
+      {dealId && selectedDeal?.emd_amount == null && (
+        <p style={{ fontSize: 13, color: '#fbbf24', margin: '4px 0 0' }}>This deal has no EMD on file — type the agreed EMD amount above before saving.</p>
+      )}
+      <label>Title company: <select value={titleCompanyId} onChange={(e) => setTitleCompanyId(e.target.value)}>
+        <option value="">— no title company linked —</option>
+        {(titleCompanies || []).map((t) => <option key={t.id || t.name} value={t.id || ''}>{t.name}{t.states && t.states.length ? ` — ${t.states.join(', ')}` : ''}</option>)}
+      </select></label>
+      {titleCompanies === null ? (
+        <p style={{ fontSize: 13, color: '#94a3b8', margin: '4px 0 0' }}>Title companies could not be loaded just now — the file saves without one; link it later.</p>
+      ) : titleCompanies.length === 0 ? (
+        <p style={{ fontSize: 13, color: '#94a3b8', margin: '4px 0 0' }}>No title companies on file yet — add one in the Title Companies desk first; the file saves without one.</p>
+      ) : null}
       {price === '' || fee === '' ? (
-        <p>Enter a contract price and an assignment fee to see the payout net — nothing is filled in for you.</p>
+        <p>Enter a contract price and an assignment fee to see the payout net — price, fee, and EMD are filled from the selected deal when it carries them; check them, change them if they are wrong. Nothing is invented.</p>
       ) : (
         <p><strong>Payout net: ${net.toLocaleString()}</strong> (price + fee − referral)</p>
       )}
@@ -140,7 +170,7 @@ export default function Escrow({ userId }: { userId: string | null }) {
         <ul>
           {files.map((f) => (
             <li key={f.id} style={{ marginBottom: 8 }}>
-              Escrow file — EMD required ${f.emd_amount_required ?? 0}, deadline {f.emd_deadline || 'none'} ·{' '}
+              Escrow file — EMD required ${f.emd_amount_required != null ? f.emd_amount_required : 'not recorded'}, deadline {f.emd_deadline || 'none'}{f.title_company_id ? ` · Title: ${titleCompanies?.find((t) => t.id === f.title_company_id)?.name || 'linked (name not loaded)'}` : ' · Title: none linked'} ·{' '}
               <strong>Outcome: {f.outcome === 'closed' ? 'Closed' : f.outcome === 'fell_through' ? 'Fell through' : 'Open'}</strong>
               {f.id && (
                 <>

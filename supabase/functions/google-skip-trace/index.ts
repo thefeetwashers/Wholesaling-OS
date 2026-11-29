@@ -20,9 +20,12 @@
 // global GOOGLE_SEARCH_API_KEY / GOOGLE_CSE_ID secret. The
 // per-wholesaler settings store (wholesaler_provider_settings)
 // EXISTS since Slice 137 (migration 20261117160000, applied Nov 17,
-// 2026) — but only with its AI key columns; the google_api_key /
-// google_cse_id columns come with Slice 134, which is QUEUED, not
-// built. Keys in that store are plain TEXT, never claimed “encrypted”.
+// 2026) — but the google_api_key / google_cse_id columns were
+// NEVER added: Slice 134 deliberately left them out (Google
+// Custom Search is closed to new customers), so the select
+// below fails cleanly and this function stays not_configured.
+// Keys in the store are AES-256-GCM ciphertext in *_encrypted
+// columns since Slice 143, never plain text.
 // No provider is chosen yet, nothing is to be set up yet.
 // Until a provider is chosen and the Slice 134 columns exist, this
 // function returns mode 'not_configured' and writes NOTHING.
@@ -83,8 +86,9 @@ const GOOGLE_LIVE_ENABLED = false;
 // key + CSE ID resolve PER WHOLESALER, from that wholesaler's own
 // settings — never from one global secret shared across offices.
 // The settings store exists since Slice 137, but the google_api_key /
-// google_cse_id columns do not exist yet (Slice 134, queued),
-// so this returns null until they do. A failed read (including
+// google_cse_id columns were NEVER added (Slice 134 deliberately
+// left them out — Google Custom Search is closed to new customers),
+// so this returns null. A failed read (including
 // "table does not exist") is a null, not a crash — the caller then
 // gets mode 'not_configured' and nothing is written. The keys
 // belong to the LEAD'S owner (the wholesaler whose account pays for

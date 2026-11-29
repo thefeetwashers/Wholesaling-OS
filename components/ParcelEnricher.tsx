@@ -165,7 +165,7 @@ export default function ParcelEnricher({ userId }: { userId: string | null }) {
     const header = [
       'parcel_id', 'status', 'duplicate', 'owner_name', 'property_address',
       'mailing_address', 'mailing_city', 'mailing_state', 'mailing_zip',
-      'just_value', 'county', 'skip_trace_phone', 'skip_trace_email', 'skip_trace_source',
+      'just_value', 'county', 'contact_phone', 'contact_email', 'contact_source',
     ];
     const lines = [header.join(',')];
     rows.forEach((r, i) => {

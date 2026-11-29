@@ -89,15 +89,114 @@ function json(body: Record<string, unknown>, status = 200): Response {
   });
 }
 
+// --- AES-256-GCM secret decryption (Slice 143) ------------------
+// VERBATIM COPY of the decrypt half of lib/msg-crypto.ts
+// (Worker A, Slice 143). Edge Functions cannot import from
+// lib/, so the decrypt logic is carried here in full — do not
+// change it here without changing lib/msg-crypto.ts too.
+// Format: key = SHA-256 of the MSG_ENCRYPTION_KEY env var;
+// stored value = base64(iv 12 bytes || ciphertext || tag 16
+// bytes). decryptSecret FAILS CLOSED: it throws when the key
+// is absent, the value is malformed, or decryption fails.
+// Callers treat a throw as "this provider is not keyed" —
+// never as a reason to read a plain-text secret column, fall
+// back to a shared key, or log the value. No secret is ever
+// logged.
+function readEnvVar(name: string): string | undefined {
+  const g = globalThis as {
+    Deno?: { env?: { get?: (n: string) => string | undefined } };
+    process?: { env?: Record<string, string | undefined> };
+  };
+  const fromDeno = g.Deno?.env?.get?.(name);
+  if (fromDeno !== undefined) return fromDeno;
+  return g.process?.env?.[name];
+}
+
+async function deriveKey(): Promise<CryptoKey> {
+  const cryptoObj = globalThis.crypto;
+  if (!cryptoObj?.subtle) {
+    throw new Error(
+      "msg-crypto: Web Crypto (crypto.subtle) is not available in this runtime — cannot encrypt or decrypt a provider secret.",
+    );
+  }
+  const keyString = readEnvVar("MSG_ENCRYPTION_KEY");
+  if (keyString === undefined || keyString.trim() === "") {
+    throw new Error(
+      "msg-crypto: MSG_ENCRYPTION_KEY is not set — refusing to save or read a provider secret. Set it as a Vercel env var (Next.js) or a Supabase secret (Edge Functions). No secret was stored or returned.",
+    );
+  }
+  const digest = await cryptoObj.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(keyString),
+  );
+  return cryptoObj.subtle.importKey("raw", digest, { name: "AES-GCM", length: 256 }, false, [
+    "encrypt",
+    "decrypt",
+  ]);
+}
+
+function base64ToBytes(b64: string): Uint8Array {
+  const binary = atob(b64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return bytes;
+}
+
+async function decryptSecret(enc: string): Promise<string> {
+  if (typeof enc !== "string" || enc.trim() === "") {
+    throw new Error("msg-crypto: decryptSecret expects a non-empty ciphertext string.");
+  }
+  const key = await deriveKey();
+  let bytes: Uint8Array;
+  try {
+    bytes = base64ToBytes(enc.trim());
+  } catch {
+    throw new Error("msg-crypto: stored provider secret is not valid base64 — refusing to decrypt.");
+  }
+  if (bytes.length < 28) {
+    throw new Error("msg-crypto: stored provider secret is too short to be a valid ciphertext — refusing to decrypt.");
+  }
+  const iv = bytes.slice(0, 12);
+  const ciphertext = bytes.slice(12);
+  let plaintext: ArrayBuffer;
+  try {
+    plaintext = await globalThis.crypto.subtle.decrypt({ name: "AES-GCM", iv }, key, ciphertext);
+  } catch {
+    throw new Error(
+      "msg-crypto: failed to decrypt provider secret — wrong MSG_ENCRYPTION_KEY, or the stored value was changed. No plaintext was returned.",
+    );
+  }
+  return new TextDecoder().decode(plaintext);
+}
+
+// Decrypt one stored secret, or null when it cannot be
+// decrypted (missing key, malformed value, wrong key). Never
+// throws, never logs the value — the caller treats null as
+// "not keyed".
+async function decryptOrNull(enc: string | null): Promise<string | null> {
+  if (!enc) return null;
+  try {
+    const plain = await decryptSecret(enc);
+    return plain.trim() ? plain.trim() : null;
+  } catch {
+    return null;
+  }
+}
+
 // BYOK key lookup (founder decision, Nov 16, 2026): the AI key
 // resolves PER CALLING WHOLESALER, from that wholesaler's own
 // settings row — never from one global secret shared across
 // offices. Only ai_provider plus the ONE key column that matches
 // it is ever selected; the other provider's key is never read.
-// A failed read (including "table does not exist") is a null,
-// not a crash — the caller then gets the honest 400 below. The
-// key is never logged and never leaves this function except
-// inside the provider request itself.
+// Slice 143: the key lives in the *_encrypted column and is
+// decrypted server-side here (MSG_ENCRYPTION_KEY) — the old
+// plain-text columns no longer exist. A failed read (including
+// "table does not exist") is a null, not a crash — the caller
+// then gets the honest 400 below. The key is never logged and
+// never leaves this function except inside the provider request
+// itself.
 async function getProviderSettings(
   admin: ReturnType<typeof createClient>,
   callerUserId: string,
@@ -110,7 +209,7 @@ async function getProviderSettings(
       .maybeSingle();
     if (error || !data) return { aiProvider: "gemini", apiKey: null };
     const aiProvider = (data as { ai_provider?: unknown }).ai_provider === "groq" ? "groq" : "gemini";
-    const keyColumn = aiProvider === "groq" ? "groq_api_key" : "gemini_api_key";
+    const keyColumn = aiProvider === "groq" ? "groq_api_key_encrypted" : "gemini_api_key_encrypted";
     const { data: keyData, error: keyError } = await admin
       .from("wholesaler_provider_settings")
       .select(keyColumn)
@@ -118,7 +217,7 @@ async function getProviderSettings(
       .maybeSingle();
     if (keyError || !keyData) return { aiProvider, apiKey: null };
     const rawKey = (keyData as Record<string, unknown>)[keyColumn];
-    const apiKey = typeof rawKey === "string" && rawKey.trim() ? rawKey.trim() : null;
+    const apiKey = typeof rawKey === "string" ? await decryptOrNull(rawKey) : null;
     return { aiProvider, apiKey };
   } catch {
     return { aiProvider: "gemini", apiKey: null };

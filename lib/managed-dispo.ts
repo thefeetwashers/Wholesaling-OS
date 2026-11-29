@@ -34,6 +34,21 @@ export const MANAGED_DISPO_STATUS_LABELS: Record<ManagedDispoStatus, string> = {
   completed: 'Completed',
 };
 
+// Slice 145 (audit minor) — the allowed status transitions. The
+// five statuses are the whole machine; anything not listed here
+// is refused with the reason. 'requested' may go straight to a
+// decision (accept / decline) or to 'completed' when the operator
+// closes it without review; 'declined' reopens only to
+// 'under_review'; 'completed' is terminal and moves nowhere; no
+// status ever moves back to 'requested'.
+export const MANAGED_DISPO_TRANSITIONS: Record<ManagedDispoStatus, ManagedDispoStatus[]> = {
+  requested: ['under_review', 'accepted', 'declined', 'completed'],
+  under_review: ['accepted', 'declined', 'completed'],
+  accepted: ['completed', 'declined'],
+  declined: ['under_review'],
+  completed: [],
+};
+
 export interface ManagedDispoRequest {
   id?: string;
   user_id?: string;
@@ -120,7 +135,9 @@ export async function fetchAllManagedDispoRequests(
 }
 
 // Operator only: move a request's status. Verified write — the
-// update selects its row back, so a refused save throws.
+// update selects its row back, so a refused save throws. The move
+// must be an allowed transition (MANAGED_DISPO_TRANSITIONS): an
+// illegal move is refused with the reason before any write.
 export async function setManagedDispoStatus(
   requestId: string,
   status: ManagedDispoStatus,
@@ -129,16 +146,42 @@ export async function setManagedDispoStatus(
   if (operatorEmail !== OPERATOR_EMAIL) {
     throw new Error('Only the operator account can move a managed disposition request.');
   }
+  if (!MANAGED_DISPO_STATUSES.includes(status)) {
+    throw new Error(`"${status}" is not a valid managed disposition status — allowed: ${MANAGED_DISPO_STATUSES.join(', ')}.`);
+  }
   const client = requireSupabase();
+  const { data: current, error: readError } = await client
+    .from('managed_dispo_requests')
+    .select('status')
+    .eq('id', requestId)
+    .maybeSingle();
+  if (readError) throw readError;
+  if (!current) {
+    throw new Error('The managed disposition request was not found — it may not exist, or the Slice 132 migration has not been applied yet.');
+  }
+  const from = (current as { status?: string | null }).status as ManagedDispoStatus | null;
+  if (!from || !MANAGED_DISPO_STATUSES.includes(from)) {
+    throw new Error(`The request's current status ("${from ?? 'unknown'}") is not a known status, so it cannot be moved.`);
+  }
+  if (from === status) {
+    throw new Error(`The request is already ${MANAGED_DISPO_STATUS_LABELS[from]} — there is nothing to move it to.`);
+  }
+  const allowed = MANAGED_DISPO_TRANSITIONS[from];
+  if (!allowed.includes(status)) {
+    throw new Error(
+      `A request that is ${MANAGED_DISPO_STATUS_LABELS[from]} cannot move to ${MANAGED_DISPO_STATUS_LABELS[status]} — from ${MANAGED_DISPO_STATUS_LABELS[from]} it can move to ${allowed.length > 0 ? allowed.map((s) => MANAGED_DISPO_STATUS_LABELS[s]).join(', ') : 'nowhere; it is finished'}.`
+    );
+  }
   const { data, error } = await client
     .from('managed_dispo_requests')
     .update({ status })
     .eq('id', requestId)
+    .eq('status', from)
     .select('id');
   if (error) throw error;
   if (!data || data.length === 0) {
     throw new Error(
-      'The status did not save — the request may not exist, or the Slice 132 migration has not been applied yet.'
+      'The status did not save — the request may have moved since it was read, or the Slice 132 migration has not been applied yet.'
     );
   }
 }

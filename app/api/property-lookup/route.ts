@@ -20,8 +20,12 @@
 // is public records under Ch. 119, Fla. Stat., published by FDOR
 // Property Tax Oversight for public use; the Census geocoder is a
 // free public service. Design honors the limits: live per-search
-// queries of at most 25 rows, a 10-minute cache, no bulk copying,
-// no resale, no export of the dataset. The roll is a yearly
+// queries of at most 25 rows, a best-effort 10-minute in-memory
+// cache, no bulk copying, no resale, no export of the dataset.
+// The cache is per server instance — on serverless hosting an
+// instance may be recycled at any time, so a repeat lookup may
+// re-query instead of hitting the cache; it is a courtesy, never
+// relied on for correctness. The roll is a yearly
 // snapshot published each August — the panel says the county
 // appraiser is the live record, and no roll year is invented for
 // a record whose fields do not carry one.
@@ -123,7 +127,10 @@ export async function GET(req: Request) {
       if (!geo) {
         return Response.json({ results: [], error: 'The Census geocoder found no match for that address — check the spelling and try again.' });
       }
-      const countyName = geo.countyName ? geo.countyName.replace(/\s+County$/i, '') : undefined;
+      // Slice 145 — strip a trailing " County" OR " Parish":
+      // Louisiana parishes arrive as e.g. "Orleans Parish" and
+      // kept the suffix under the old County-only strip.
+      const countyName = geo.countyName ? geo.countyName.replace(/\s+(County|Parish)$/i, '') : undefined;
       const result: PropertyLookupResult = {
         source: 'census',
         address: geo.matchedAddress,

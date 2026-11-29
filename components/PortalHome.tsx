@@ -66,7 +66,9 @@ import {
 // calls the row type DealForMatching) so the name difference
 // cannot break this file — only the function and the
 // BuyBoxForMatching input shape are imported by name.
-import { findMatchingDeals, type BuyBoxForMatching } from '../lib/match-buy-box';
+import { findMatchingDeals, isEmptyBuyBox, type BuyBoxForMatching } from '../lib/match-buy-box';
+// Slice 142 — buyer types: the one shared list (lib/buyer-types.ts).
+import { BUYER_TYPES, normalizeBuyerType } from '../lib/buyer-types';
 type MatchingDealRow = Awaited<ReturnType<typeof findMatchingDeals>>[number];
 
 // Full Portals home (Slices 9-10). One signed-in home, routed by
@@ -100,7 +102,7 @@ const ROLE_BAND: Record<string, { icon: string; line: string }> = {
   buyer: { icon: '💵', line: 'Publish your buy box so deals can be matched to you, work the offers you make and receive — and your proof card above counts your real record from platform events, never from claims.' },
   seller: { icon: '🏠', line: 'Link a deal your wholesaler sent you, review what is yours, and sign when you are ready. You see your price — never the wholesaler’s fee.' },
   title: { icon: '🏛️', line: 'Link your company listing, see the escrow files assigned to you, and keep their milestones and dates in front of everyone who depends on them.' },
-  referrer: { icon: '📨', line: 'Send a seller to the company desk, track the referral’s status, and earn $1,000 when the deal closes and funds — recorded on the deal itself.' },
+  referrer: { icon: '📨', line: 'Seller referral — send a seller to the company desk, track the referral’s status, and earn $1,000 when the deal closes and funds — recorded on the deal itself.' },
   lender: { icon: '🏦', line: 'Publish your lending criteria, review only the commercial deal packets wholesalers chose to share with matched lenders, and move them through their statuses. Nothing here is a funding commitment.' },
 };
 
@@ -108,12 +110,23 @@ export default function PortalHome({ userId }: { userId: string | null }) {
   const [role, setRole] = useState<PortalRole | null>(null);
   const [userEmail, setUserEmail] = useState<string | null>(null);
   const [note, setNote] = useState('');
+  // Slice 145 (audit A1) — a load failure used to silently become
+  // a wholesaler session (role defaulted to 'wholesaler' on any
+  // failure, contradicting app/page.tsx, which treats a missing
+  // profile as "still loading" forever). A null profile now stays
+  // null and the panel says so, instead of showing a wholesaler
+  // desk to an account with no profile row.
+  const [profileFailed, setProfileFailed] = useState(false);
 
   useEffect(() => {
     if (!userId) return;
+    setProfileFailed(false);
     loadMyProfile(userId)
-      .then((p) => { setRole(p?.role ?? 'wholesaler'); setUserEmail(p?.email ?? null); })
-      .catch(() => setRole('wholesaler'));
+      .then((p) => {
+        if (!p) { setProfileFailed(true); return; }
+        setRole(p.role); setUserEmail(p.email ?? null);
+      })
+      .catch(() => setProfileFailed(true));
   }, [userId]);
 
   if (!userId) return null;
@@ -121,7 +134,13 @@ export default function PortalHome({ userId }: { userId: string | null }) {
   return (
     <section style={card}>
       <h2>Your Portal</h2>
-      {role === null ? (
+      {profileFailed ? (
+        <p style={{ fontSize: 13, color: '#fca5a5' }}>
+          Your profile could not be loaded — no profile row was found for this account, or the load
+          failed. Your portal cannot be shown until the profile exists; sign out and back in once,
+          or contact the operator. No role has been assumed for you.
+        </p>
+      ) : role === null ? (
         <p style={{ fontSize: 13 }}>Loading your portal…</p>
       ) : (
         <>
@@ -170,6 +189,60 @@ export default function PortalHome({ userId }: { userId: string | null }) {
   );
 }
 
+// Slice 143 — "Connect your messaging" onboarding step, shown
+// on a wholesaler's first dashboard visit until skipped or
+// acted on. It is a prompt only: it never blocks signup or the
+// dashboard, never creates a provider account, never pre-fills
+// anything, and never claims a connected state. "Connect
+// messaging" scrolls to the My Providers section (the same
+// connect UI, id="my-providers" in components/MyProviders.tsx);
+// "Skip — connect later" dismisses it for this browser. If
+// they connect nothing, My Providers keeps showing each
+// provider as "not set up" — never a fake connected state.
+function MessagingOnboarding() {
+  const [visible, setVisible] = useState(false);
+  useEffect(() => {
+    try {
+      if (localStorage.getItem('ws_messaging_onboarding_done') !== '1') setVisible(true);
+    } catch {
+      // No storage — stay hidden; My Providers is always on the
+      // dashboard, so the step is never the only way in.
+    }
+  }, []);
+  if (!visible) return null;
+  const dismiss = () => {
+    try {
+      localStorage.setItem('ws_messaging_onboarding_done', '1');
+    } catch {
+      // No storage — the card just hides for this visit.
+    }
+    setVisible(false);
+  };
+  const connect = () => {
+    dismiss();
+    document.getElementById('my-providers')?.scrollIntoView({ behavior: 'smooth' });
+  };
+  return (
+    <div style={{ background: '#0f172a', border: '1px solid rgba(110,231,183,0.35)', borderRadius: 10, padding: '12px 14px', margin: '10px 0' }}>
+      <div style={{ fontSize: 15, fontWeight: 700, color: '#fff' }}>💬 Connect your messaging (optional)</div>
+      <p style={{ fontSize: 13, color: '#cbd5e1', margin: '4px 0 10px' }}>
+        Send deal blasts by text or WhatsApp from your own accounts. Connect Twilio, SMSGate,
+        TextBee, or WhatsApp in My Providers — your own accounts, your own credits. Nothing is
+        connected until you add your own details; blank means not connected. You can skip this
+        and connect later — signup and the dashboard work without it.
+      </p>
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+        <button type="button" onClick={connect} style={{ padding: '8px 16px', borderRadius: 8, border: 'none', background: '#059669', color: '#fff', fontWeight: 700, cursor: 'pointer', fontSize: 13.5 }}>
+          Connect messaging
+        </button>
+        <button type="button" onClick={dismiss} style={{ padding: '8px 16px', borderRadius: 8, border: '1px solid rgba(148,163,184,0.35)', background: 'transparent', color: '#cbd5e1', cursor: 'pointer', fontSize: 13.5 }}>
+          Skip — connect later
+        </button>
+      </div>
+    </div>
+  );
+}
+
 function WholesalerDashboard({ userId }: { userId: string }) {
   const [dash, setDash] = useState<DashboardData | null>(null);
   const [err, setErr] = useState('');
@@ -183,6 +256,17 @@ function WholesalerDashboard({ userId }: { userId: string }) {
   const stages = ['new', 'contacted', 'qualified', 'under_contract', 'assigned', 'closed'];
   return (
     <div>
+      {/* Slice 143 — "Connect your messaging" onboarding step:
+          first dashboard visit for wholesalers only. It offers
+          Twilio, SMSGate, TextBee, and WhatsApp and links to the
+          same My Providers connect UI (no duplicated forms, no
+          provider account created for them, nothing pre-filled).
+          "Skip — connect later" is always available and dismisses
+          the step (localStorage, per browser); signup and the
+          dashboard work without it, and My Providers itself
+          keeps showing the honest per-provider "not set up"
+          state until they connect something. */}
+      <MessagingOnboarding />
       <h3>
         Wholesaler Dashboard — your numbers, live{' '}
         {verifiedOperator && (
@@ -215,7 +299,7 @@ function WholesalerDashboard({ userId }: { userId: string }) {
       <MyClaimedLeads userId={userId} />
       <p style={{ fontSize: 12, color: '#94a3b8' }}>
         Every number above is counted from your own leads, deals, listings, and offers in Supabase.
-        The full KPI scorecard arrives in Slice 14.
+        The full KPI scorecard is the MoneyScoreboard in this portal.
       </p>
     </div>
   );
@@ -457,6 +541,11 @@ function MatchingDeals({ userId }: { userId: string }) {
   const [box, setBox] = useState<LiveBuyBox | null | undefined>(undefined);
   const [deals, setDeals] = useState<MatchingDealRow[] | null>(null);
   const [hidden, setHidden] = useState(false);
+  // Slice 145 — whether the saved box that produced these matches
+  // is empty (no criterion set). An empty box matches all deals,
+  // so the heading labels it honestly instead of letting the count
+  // read as a match.
+  const [boxEmpty, setBoxEmpty] = useState(false);
 
   useEffect(() => {
     let on = true;
@@ -478,9 +567,19 @@ function MatchingDeals({ userId }: { userId: string }) {
           min_price: b.min_price ?? null,
           max_price: b.max_price ?? null,
           rehab_tolerance: (b as unknown as { rehab_tolerance?: string | null }).rehab_tolerance ?? null,
+          // Slice 145 — pass the Slice 133 criteria through too: they
+          // were dropped here, so a box whose ONLY criterion was e.g.
+          // a condition preference matched as if it had none — and
+          // the empty-box label below would have misread it as empty.
+          max_arv_pct: b.max_arv_pct ?? null,
+          min_profit: b.min_profit ?? null,
+          condition_preferences: b.condition_preferences || [],
+          strategy_preferences: b.strategy_preferences || [],
+          closing_timeline: b.closing_timeline ?? null,
         };
         const matches = await findMatchingDeals(boxForMatching);
         if (on) setDeals(matches || []);
+        if (on) setBoxEmpty(isEmptyBuyBox(boxForMatching));
       } catch {
         // Matching unavailable (function/table not there yet) —
         // hide the section instead of breaking the dashboard.
@@ -504,6 +603,12 @@ function MatchingDeals({ userId }: { userId: string }) {
   return (
     <div>
       <h4>Matching deals ({deals.length})</h4>
+      {boxEmpty && deals.length > 0 && (
+        <p style={{ fontSize: 13, color: '#fbbf24' }}>
+          Empty buy box = no constraints — it matches all deals. Set markets, a price range, or
+          property types in your buy box to narrow it to what you actually buy.
+        </p>
+      )}
       {deals.length === 0 ? (
         <p style={{ fontSize: 13 }}>No matching deals yet.</p>
       ) : (
@@ -566,6 +671,13 @@ function BuyerPortal({ userId }: { userId: string }) {
   const [condPrefs, setCondPrefs] = useState<string[]>([]);
   const [stratPrefs, setStratPrefs] = useState<string[]>([]);
   const [closingTimeline, setClosingTimeline] = useState('');
+  // Slice 142 — buyer type. Blank by default: no type is
+  // pre-selected, and blank stays blank (no type stated).
+  const [buyerType, setBuyerType] = useState('');
+  // Slice 142 — acquisition-team contact opt-in (hedge funds
+  // only). False by default; the checkbox shows only when the
+  // picked type is 'hedge_fund'.
+  const [acquisitionOptIn, setAcquisitionOptIn] = useState(false);
   const [notes, setNotes] = useState('');
 
   const fillForm = (b: LiveBuyBox) => {
@@ -584,6 +696,11 @@ function BuyerPortal({ userId }: { userId: string }) {
     setCondPrefs(b.condition_preferences || []);
     setStratPrefs(b.strategy_preferences || []);
     setClosingTimeline(b.closing_timeline || '');
+    // Slice 142 — buyer type from the saved box; blank when none
+    // was set (never a guessed type). The acquisition opt-in
+    // loads the same way (false when unset).
+    setBuyerType(normalizeBuyerType(b.buyer_type) || '');
+    setAcquisitionOptIn(b.acquisition_contact_opt_in === true);
     setNotes(b.notes || '');
   };
 
@@ -602,6 +719,7 @@ function BuyerPortal({ userId }: { userId: string }) {
 
   const saveBox = async () => {
     try {
+      const requestedType = buyerType || null;
       const saved = await saveMyBuyBox(userId, {
         markets: splitList(markets),
         states: splitList(states).map((s) => s.toUpperCase()),
@@ -619,9 +737,20 @@ function BuyerPortal({ userId }: { userId: string }) {
         condition_preferences: condPrefs,
         strategy_preferences: stratPrefs,
         closing_timeline: closingTimeline || null,
+        // Slice 142 — buyer type, saved to
+        // wholesaler_buy_boxes.buyer_type via saveMyBuyBox. Blank
+        // saves as null (no type stated). The acquisition opt-in
+        // is written only for hedge funds.
+        buyer_type: requestedType,
+        acquisition_contact_opt_in: buyerType === 'hedge_fund' ? acquisitionOptIn : undefined,
       });
       setBox(saved);
-      setNote(`Buy box saved — last updated ${todayISO}. Save again any time to refresh it.${published ? ' It is published, so wholesalers can match you.' : ' It is not published, so no wholesaler can see it.'}`);
+      // The picker reflects what was actually stored: pre-migration
+      // the type is not stored yet, so it reads back blank and the
+      // note says so honestly.
+      setBuyerType(saved.buyer_type || '');
+      setAcquisitionOptIn(saved.acquisition_contact_opt_in === true);
+      setNote(`Buy box saved — last updated ${todayISO}. Save again any time to refresh it.${published ? ' It is published, so wholesalers can match you.' : ' It is not published, so no wholesaler can see it.'}${requestedType && !saved.buyer_type ? ' Your buyer type was not stored yet — the buyer-type update has not been applied. Set it again after the update.' : ''}`);
     } catch (e) { setErr(e instanceof Error ? e.message : 'Save failed'); }
   };
 
@@ -666,6 +795,21 @@ function BuyerPortal({ userId }: { userId: string }) {
           <option value="">Closing timeline: no preference</option>
           {CLOSING_TIMELINE_OPTIONS.map((o) => <option key={o} value={o}>{o}</option>)}
         </select>
+        {/* Slice 142 — buyer type picker: all five types with
+            their one-line descriptions. Blank stays blank (no
+            type stated, never a guessed one). */}
+        <select value={buyerType} onChange={(e) => setBuyerType(e.target.value)}>
+          <option value="">Buyer type: not set</option>
+          {BUYER_TYPES.map((t) => <option key={t.value} value={t.value}>{t.label} — {t.description}</option>)}
+        </select>
+        {/* Slice 142 — acquisition-team contact opt-in, hedge
+            funds only. Shown only when the picked type is
+            'hedge_fund'. */}
+        {buyerType === 'hedge_fund' && (
+          <label style={{ fontSize: 13 }}>
+            <input type="checkbox" checked={acquisitionOptIn} onChange={(e) => setAcquisitionOptIn(e.target.checked)} /> Show my acquisition-team contact on my published buy box
+          </label>
+        )}
         <input placeholder="Notes (optional)" value={notes} onChange={(e) => setNotes(e.target.value)} />
         <label style={{ fontSize: 13 }}>
           <input type="checkbox" checked={published} onChange={(e) => setPublished(e.target.checked)} /> Publish my buy box (wholesalers can match me)
@@ -813,7 +957,10 @@ function SellerPortal({ userId }: { userId: string }) {
       <h3>Property Owner Portal</h3>
       <p style={{ fontSize: 13 }}>
         Link a contract your wholesaler sent you: paste the deal ID they gave you.{' '}
-        <input placeholder="Deal ID" value={claimId} onChange={(e) => setClaimId(e.target.value)} style={{ width: 280 }} />{' '}
+        {/* Slice 145 — 320px overflow: the claim input shrinks
+            full-width instead of holding a fixed 280px. No render
+            check was run — defensive style fix only. */}
+        <input placeholder="Deal ID" value={claimId} onChange={(e) => setClaimId(e.target.value)} style={{ width: '100%', maxWidth: 280, boxSizing: 'border-box' }} />{' '}
         <button onClick={async () => {
           try { await claimDeal(claimId, userId); setMsg('Deal linked to your account.'); setClaimId(''); refresh(); }
           catch (e) { setMsg(e instanceof Error ? e.message : 'Could not link that deal.'); }
@@ -873,7 +1020,7 @@ function TitlePortal({ userId }: { userId: string }) {
       <h3>Title Company Portal</h3>
       <p style={{ fontSize: 13 }}>
         Link your company listing: paste the company ID from the Titles directory.{' '}
-        <input placeholder="Title company ID" value={claimId} onChange={(e) => setClaimId(e.target.value)} style={{ width: 280 }} />{' '}
+        <input placeholder="Title company ID" value={claimId} onChange={(e) => setClaimId(e.target.value)} style={{ width: '100%', maxWidth: 280, boxSizing: 'border-box' }} />{' '}
         <button onClick={async () => {
           try { await claimTitleCompany(claimId, userId); setMsg('Company linked to your account.'); setClaimId(''); refresh(); }
           catch (e) { setMsg(e instanceof Error ? e.message : 'Could not link that company.'); }

@@ -57,7 +57,7 @@ export default function ReferrerPortal({ userId }: { userId: string }) {
   return (
     <div style={{ marginTop: 12 }}>
       <section style={{ background: '#0f172a', padding: 16, borderRadius: 10 }}>
-        <h3 style={{ marginTop: 0 }}>🤝 Refer a seller — earn $1,000 when it closes</h3>
+        <h3 style={{ marginTop: 0 }}>🤝 Seller referral — refer a seller, earn $1,000 when it closes</h3>
         <p style={{ fontSize: 13.5, color: '#cbd5e1', maxWidth: 760 }}>
           Know a homeowner who needs to sell? Report them here — with how you know them, because every
           referral on this platform carries its source. The operator works the referral like any other

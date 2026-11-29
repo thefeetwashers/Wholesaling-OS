@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { saveLead } from '../lib/leads';
 import {
@@ -13,6 +13,7 @@ import {
 } from '../lib/property-lookup';
 import PropertyMap from './PropertyMap';
 import type { CorporateBuyerRow } from '../lib/corporate-buyers';
+import { groupRepeatCorporateBuyers, type RepeatCorporateBuyer } from '../lib/corporate-buyers';
 import { loadMyStorefront } from '../lib/storefront';
 import { buildBuyerInviteLink } from '../lib/invite-link';
 import { openCopilot } from '../lib/ai-copilot';
@@ -65,11 +66,29 @@ export default function PropertyLookup({ userId, onResult }: { userId: string | 
   // are never written into the buyers database.
   const [researchCounty, setResearchCounty] = useState(6);
   const [researchYear, setResearchYear] = useState('2024');
-  const [researchPrice, setResearchPrice] = useState('');
+  // Slice 145 (A23) — the default minimum price is $50,000, not
+  // $0: the one recorded live attempt of this query timed out on
+  // a broad LIKE scan, so the defaults stay narrow (year 2024 +
+  // $50,000) until a live run proves them. A blank price box
+  // means $50,000; type 0 only if you mean no price floor.
+  const [researchPrice, setResearchPrice] = useState('50000');
   const [researchRows, setResearchRows] = useState<CorporateBuyerRow[]>([]);
   const [researchBusy, setResearchBusy] = useState(false);
   const [researchError, setResearchError] = useState('');
   const [researchMsg, setResearchMsg] = useState('');
+  // Slice 144 — repeat corporate buyers, grouped from the
+  // research rows above (3+ purchases of one name within these
+  // 25 results). RESEARCH leads only: a flagged name is never
+  // auto-added to any buyers table, never contacted, and never
+  // claimed to be a fund or a hedge fund. Purchases are never
+  // labelled cash — the roll carries no financing field.
+  // Computed on read from the same 25 rows — the lookup and the
+  // CSV export are untouched. When the roll returns no usable
+  // owner names the grouper returns [] and no flag is shown.
+  const repeatBuyers: RepeatCorporateBuyer[] = useMemo(() => {
+    const county = countyByCode(researchCounty);
+    return groupRepeatCorporateBuyers(researchRows, county ? `${county.name} County` : '');
+  }, [researchRows, researchCounty]);
   // Slice 133 — the wholesaler's own invite link, for the
   // per-row "Copy invite link" action on research results. The
   // slug loads once here (not per row). Nothing about the parcel
@@ -204,8 +223,8 @@ export default function PropertyLookup({ userId, onResult }: { userId: string | 
   // Slice 132 — recent corporate buyers RESEARCH lookup. A live
   // query against the FL cadastral roll (county via the translated
   // roll code, sale year >= chosen, sale price >= chosen, owner
-  // name LIKE LLC / INC / TRUST / LP), 25 rows, ordered by sale
-  // price. RESEARCH ONLY: an LLC owning a property is not a buyer
+  // name LIKE LLC / INC / TRUST (never TRUSTEE) / LP in any
+  // spelling), 25 rows, ordered by sale price. RESEARCH ONLY: an LLC owning a property is not a buyer
   // who consented to be contacted — results are shown, never
   // stored as buyers, never bulk-harvested, never emailed.
   async function searchResearch() {
@@ -215,7 +234,9 @@ export default function PropertyLookup({ userId, onResult }: { userId: string | 
     setResearchRows([]);
     try {
       if (!authToken) { setResearchError('Sign in to run the research lookup.'); return; }
-      const minPrice = researchPrice.trim() === '' ? 0 : Number(researchPrice);
+      // Slice 145 (A23) — blank means the $50,000 default floor,
+      // not $0 (see the state default above).
+      const minPrice = researchPrice.trim() === '' ? 50000 : Number(researchPrice);
       const url = `/api/corporate-buyers?countyCode=${researchCounty}&minYear=${encodeURIComponent(researchYear.trim())}&minPrice=${minPrice}`;
       const res = await fetch(url, { headers: { authorization: `Bearer ${authToken}` } });
       const j = (await res.json()) as { rows?: CorporateBuyerRow[]; error?: string };
@@ -318,6 +339,9 @@ export default function PropertyLookup({ userId, onResult }: { userId: string | 
                 ) : (
                   <p style={{ margin: '4px 0', fontSize: 13.5, color: '#cbd5e1' }}>
                     Owner: {rec.ownerName || '—'} · Mailing: {rec.mailingAddress || '—'}
+                    {rec.mailingCity ? `, ${rec.mailingCity}` : ''}
+                    {rec.mailingState ? ` ${rec.mailingState}` : ''}
+                    {rec.mailingZip ? ` ${rec.mailingZip}` : ''}
                     <br />
                     Just value: {money(rec.justValue)} · Land value: {money(rec.landValue)}
                     {rec.dorUseCode ? ` · DOR use code ${rec.dorUseCode}${kind ? ` (${kind === 'house' ? 'House' : 'Land'})` : ' (type not auto-selected)'}` : ''}
@@ -348,7 +372,9 @@ export default function PropertyLookup({ userId, onResult }: { userId: string | 
         </p>
         <p style={{ fontSize: 13, color: '#94a3b8', margin: '0 0 10px' }}>
           A live query of the Florida Statewide Cadastral roll: one county, sales in or after the year you pick, sale price at or
-          above the price you pick, owner name containing LLC, INC, TRUST, or LP. At most 25 rows, highest sale price first. Results
+          above the price you pick (defaults to $50,000 when the price box is blank, so the query stays narrow — a broad
+          scan of this roll timed out once before), owner name containing LLC, INC, TRUST (never TRUSTEE), or LP in any
+          spelling (LP, L.P., L P, Limited Partnership). At most 25 rows, highest sale price first. Results
           are shown here only — they are never saved into your buyers list, never bulk-harvested, and never emailed.
         </p>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
@@ -369,7 +395,7 @@ export default function PropertyLookup({ userId, onResult }: { userId: string | 
           <input
             type="number"
             min={0}
-            placeholder="Min sale price $ (optional)"
+            placeholder="Min sale price $ (defaults to $50,000)"
             value={researchPrice}
             onChange={(e) => setResearchPrice(e.target.value)}
             style={{ width: 200 }}
@@ -381,6 +407,57 @@ export default function PropertyLookup({ userId, onResult }: { userId: string | 
         </div>
         {researchError && <p style={{ fontSize: 13.5, color: '#fbbf24' }}>{researchError}</p>}
         {researchMsg && <p style={{ fontSize: 13.5 }}>{researchMsg}</p>}
+        {/* Slice 144 — repeat corporate buyers: a name that
+            appears 3+ times within these 25 results is flagged as
+            a "possible institutional buyer" RESEARCH LEAD — verify
+            before approaching. It is NOT proof the buyer is a fund
+            or a hedge fund, it is NOT a buyer on your list, and
+            nothing here is added to your buyers list or contacted
+            automatically. Purchases are never labelled cash — the
+            roll carries no financing field. The roll has no emails
+            or phones: find the contact yourself via Sunbiz or the
+            fund's public site. Outreach is manual only, with a
+            real portfolio — never a signup link. */}
+        {repeatBuyers.length > 0 && (
+          <div style={{ marginTop: 12, background: '#1e293b', border: '1px solid #b45309', borderRadius: 8, padding: '10px 12px' }}>
+            <strong style={{ fontSize: 14 }}>Possible institutional buyers — research leads</strong>
+            <p style={{ fontSize: 13, color: '#cbd5e1', margin: '6px 0 10px' }}>
+              A buyer name that appears 3 or more times within these 25 results is flagged below.
+              The lookup returns at most 25 rows, highest sale price first, so a buyer with purchases
+              below your price floor, or ranked past 25, will not appear here. This is a research
+              lead — verify before approaching. It is not proof the buyer is a fund or a hedge fund,
+              it is not a buyer on your list, and nothing here is added to your buyers list or
+              contacted automatically.
+            </p>
+            <div style={{ display: 'grid', gap: 8 }}>
+              {repeatBuyers.map((b) => (
+                <div key={b.buyerName} style={{ background: '#0f172a', border: '1px solid #334155', borderRadius: 8, padding: '10px 12px', fontSize: 13.5 }}>
+                  <strong>{b.buyerName}</strong>
+                  {` · ${b.purchaseCount} purchases within these 25 results`}
+                  <br />
+                  <span style={{ color: '#cbd5e1' }}>
+                    County searched: {b.countySearched || 'not stated'}
+                  </span>
+                  <br />
+                  <a
+                    href="https://search.sunbiz.org/Inquiry/CorporationSearch/ByName"
+                    target="_blank"
+                    rel="noreferrer"
+                    style={{ color: '#7dd3fc' }}
+                  >
+                    Check this buyer on Sunbiz (manual search — type the name) ↗
+                  </a>
+                  <br />
+                  <span style={{ fontSize: 12.5, color: '#94a3b8' }}>
+                    The roll has no emails or phones — find the contact yourself via Sunbiz or the
+                    fund&apos;s public site. Outreach is manual only, with a real portfolio — never a
+                    signup link.
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
         {researchRows.length > 0 && (
           <div style={{ marginTop: 10, display: 'grid', gap: 8 }}>
             {researchRows.map((r, i) => (

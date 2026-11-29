@@ -106,6 +106,11 @@ export async function loadDashboard(userId: string): Promise<DashboardData | nul
   ]);
   if (leadsRes.error) throw leadsRes.error;
   if (dealsRes.error) throw dealsRes.error;
+  // Slice 145 (audit A19) — the listings/offers errors were never
+  // checked, so a failed count query silently rendered as 0. Throw
+  // like loadKpis does: an unknown count is never a zero.
+  if (listingsRes.error) throw listingsRes.error;
+  if (offersRes.error) throw offersRes.error;
   const leads = (leadsRes.data || []) as { status: string; follow_up_date?: string }[];
   const byStatus: Record<string, number> = {};
   let followUpsDue = 0;
@@ -351,10 +356,11 @@ export async function acceptOffer(offer: OfferRow): Promise<void> {
 export async function claimDeal(dealId: string, userId: string): Promise<void> {
   if (!supabaseConfigured || !supabase) return;
   // Slice 16: claim via the claim_deal security-definer RPC (schema v3.5).
-  // The direct RLS update silently matched 0 rows in production (E2E test,
-  // Oct 29) despite a correct-looking policy; the RPC has identical
-  // semantics — claim only an unlinked deal, only to yourself — and
-  // returns whether the claim actually landed.
+  // Claiming goes through this RPC only — the direct-update RLS
+  // policy was removed in Slice 145 (audit A4); the RPC claims only
+  // an unlinked deal, only to the caller, and returns whether the
+  // claim actually landed. The deal ID is the credential: the
+  // wholesaler shares it with the seller, who pastes it here.
   void userId;
   const { data, error } = await supabase.rpc('claim_deal', { p_deal_id: dealId.trim() });
   if (error) throw error;
@@ -502,6 +508,22 @@ export async function loadSellerPageSettings(userId: string): Promise<SellerPage
 export async function saveSellerPageSettings(userId: string, s: SellerPageSettings): Promise<void> {
   if (!supabaseConfigured || !supabase) return;
   const slug = s.public_slug.trim().toLowerCase();
+  // Slice 145 (audit minor, slug uniqueness) — refuse a slug another
+  // profile already holds. The check runs through the SECURITY
+  // DEFINER check_slug_available() RPC (migration 20261129110700):
+  // owner-only RLS cannot see other users' rows, so app code alone
+  // cannot test it. Pre-migration the function does not exist yet —
+  // only that error is swallowed (the save proceeds unchecked, as
+  // before); any other failure throws.
+  if (slug) {
+    const { data: available, error: slugErr } = await supabase.rpc('check_slug_available', { p_slug: slug });
+    if (slugErr) {
+      const msg = (slugErr as { message?: string }).message || '';
+      if (!/function .* does not exist|42883/i.test(msg)) throw slugErr;
+    } else if (available === false) {
+      throw new Error('That page address is already taken by another wholesaler. Pick a different one.');
+    }
+  }
   const { error } = await supabase
     .from('profiles')
     .update({
@@ -628,7 +650,7 @@ export async function loadMyProofOfFunds(userId: string): Promise<{ status: stri
   return { status: (d.pof_status as string) || 'none', note: (d.pof_note as string) || '' };
 }
 
-export async function setMyProofOfFunds(userId: string, status: string, note: string): Promise<void> {
+export async function setMyProofOfFunds(userId: string, status: 'none' | 'self_reported', note: string): Promise<void> {
   if (!supabaseConfigured || !supabase) return;
   const { error } = await supabase
     .from('profiles')
@@ -637,10 +659,13 @@ export async function setMyProofOfFunds(userId: string, status: string, note: st
   if (error) throw error;
 }
 
-// Slice 64 — Referrer lane (schema v4.7). A referrer reports a seller TO
+// Slice 64 — Seller-referral lane (schema v4.7). A referrer reports a seller TO
 // the platform owner and sees only their own submissions and a status
 // word. The $1,000 is earned when the referred deal closes and funds;
 // it is recorded on the deal's disbursements by the owner at closing.
+// This is the SELLER referral — not the subscriber referral
+// ("give a month, get a month", lib/referral.ts), which credits a
+// month of subscription when a referred wholesaler starts paying.
 
 export type ReferralStatus = 'received' | 'working' | 'closed' | 'dead';
 
@@ -669,14 +694,14 @@ export async function submitReferral(userId: string, email: string, form: Omit<R
 
 export async function loadMyReferrals(userId: string): Promise<Referral[]> {
   if (!supabaseConfigured || !supabase) return [];
-  const { data, error } = await supabase.from('referrals').select('*').eq('referrer_id', userId).order('created_at', { ascending: false });
+  const { data, error } = await supabase.from('referrals').select('id, referrer_id, referrer_email, seller_name, property_address, city, state, zip, seller_phone, seller_email, relationship, notes, status, created_at').eq('referrer_id', userId).order('created_at', { ascending: false });
   if (error) throw error;
   return (data || []) as Referral[];
 }
 
 export async function loadAllReferrals(): Promise<Referral[]> {
   if (!supabaseConfigured || !supabase) return [];
-  const { data, error } = await supabase.from('referrals').select('*').order('created_at', { ascending: false });
+  const { data, error } = await supabase.from('referrals').select('id, referrer_id, referrer_email, seller_name, property_address, city, state, zip, seller_phone, seller_email, relationship, notes, status, created_at').order('created_at', { ascending: false });
   if (error) throw error;
   return (data || []) as Referral[];
 }

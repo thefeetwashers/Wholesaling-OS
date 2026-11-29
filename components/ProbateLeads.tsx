@@ -23,6 +23,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { supabase } from '../lib/supabase';
+import { callMyPhoneLink, whatsAppChatLink } from '../lib/comms';
 import {
   parseProbateCsv,
   importProbateLeads,
@@ -67,6 +68,9 @@ function storefrontLink(slug: string, caseNumber: string): string {
 // the softphone (components/ConnectDialer.tsx) listens for it and
 // dials. Human tap only — nothing here auto-dials, and the button
 // renders only where a real phone number is actually shown.
+// Slice 143 — the button is labelled "Softphone" so it is never
+// confused with "Call (my phone)" (the free tel: link beside it,
+// which dials from the wholesaler's own phone under their plan).
 function dispatchConnectCall(phone: string) {
   window.dispatchEvent(new CustomEvent('ws:connect-call', { detail: { phone } }));
 }
@@ -274,6 +278,20 @@ export default function ProbateLeads({ userId, onDraftContract }: { userId: stri
       if (outcome.attorneyRetained.length > 0) {
         parts.push(`Attorney Retained: ${outcome.attorneyRetained.join(', ')} — an attorney now appears on a case that had none.`);
       }
+      // Slice 145 (A21) — quarantined statuses are named, not
+      // buried: the case numbers, the docket status the file
+      // actually carried, and what to do about it. The rows sit
+      // in the open tabs WITH a STATUS NEEDS REVIEW flag in
+      // Notes / Flags (search "needs review" to find them).
+      if (parsed.statusNeedsReview.length > 0) {
+        const listed = parsed.statusNeedsReview
+          .map((s) => `${s.caseNumber} (docket: ${s.rawStatuses.join(', ') || 'blank'})`)
+          .join('; ');
+        parts.push(`Status needs review (${parsed.statusNeedsReview.length}): ${listed} — the docket status was not OPEN or CLOSED, so these imported as OPEN with a STATUS NEEDS REVIEW flag. Verify each on the clerk's record before outreach.`);
+      }
+      if (outcome.failedCases.length > 0) {
+        parts.push(`Not saved (${outcome.failedCases.length}): ${outcome.failedCases.join(', ')} — the database rejected these rows; the rest of the import went through.`);
+      }
       if (outcome.error) parts.push(`Note: ${outcome.error}`);
       setImportResult(parts.join(' '));
       await load();
@@ -402,6 +420,14 @@ export default function ProbateLeads({ userId, onDraftContract }: { userId: stri
 
   async function saveManual() {
     if (!manual) return;
+    // Slice 145 — "found" needs a way to reach the person: a
+    // found contact with no phone and no email cannot be saved.
+    // (Unchecking "found" — looked and found nothing — still
+    // saves as not_found with empty fields, as before.)
+    if (manual.found && !manual.phone.trim() && !manual.email.trim()) {
+      setBanner('Add at least a phone number or an email before marking this contact "found" — a found contact with no way to reach them cannot be saved. Uncheck "I found contact details" if you looked and found nothing.');
+      return;
+    }
     setManualBusy(true);
     try {
       const updated = await updateDecisionMakerContact(userId, manual.leadId, manual.dmIndex, {
@@ -459,6 +485,9 @@ export default function ProbateLeads({ userId, onDraftContract }: { userId: stri
           l.decedent_name || '',
           ...l.decision_makers.map((d) => d.name),
           ...l.attorney_names,
+          // Slice 145 (A21) — notes/flags are searchable, so
+          // "needs review" finds the quarantined-status rows.
+          l.notes_flags || '',
         ]
           .join(' ')
           .toLowerCase();
@@ -685,7 +714,14 @@ export default function ProbateLeads({ userId, onDraftContract }: { userId: stri
                       {lead.decision_makers.length === 0 && (
                         <div style={{ fontSize: 12, color: '#fca5a5' }}>No decision-maker listed — open the docket / petition.</div>
                       )}
-                      {lead.decision_makers.map((dm, i) => (
+                      {lead.decision_makers.map((dm, i) => {
+                        // Slice 143 — free call links for this
+                        // decision-maker's number, computed once
+                        // per row (null when the number fails the
+                        // format check, so no button renders).
+                        const telLink = callMyPhoneLink(dm.phone);
+                        const waLink = whatsAppChatLink(dm.phone);
+                        return (
                         <div key={`${dm.name}-${dm.role}`} style={{ border: '1px solid #e2e8f0', borderRadius: 8, padding: 8, marginBottom: 8 }}>
                           <div style={{ fontWeight: 600 }}>{dm.name}</div>
                           <div style={{ fontSize: 12, color: '#cbd5e1' }}>{dm.role}</div>
@@ -697,14 +733,21 @@ export default function ProbateLeads({ userId, onDraftContract }: { userId: stri
                           <div style={{ marginTop: 6, display: 'flex', gap: 10, flexWrap: 'wrap', fontSize: 12 }}>
                             {dm.phone && (
                               <>
-                                <a href={`tel:${dm.phone}`}>📞 {dm.phone}</a>
+                                <span>{dm.phone}</span>
+                                {telLink && (
+                                  <a href={telLink} title="Dials from your own phone — free under your unlimited-minutes plan. The platform makes no call and pays nothing.">📞 Call (my phone)</a>
+                                )}
+                                {waLink && (
+                                  <a href={waLink} target="_blank" rel="noreferrer" title="Opens the WhatsApp chat — tap the call icon inside WhatsApp for a free call.">WhatsApp</a>
+                                )}
                                 <a href={`sms:${dm.phone}`}>💬 Text</a>
                                 <button
                                   type="button"
                                   onClick={() => dispatchConnectCall(dm.phone)}
                                   style={{ fontSize: 12, padding: '2px 8px', borderRadius: 6, border: '1px solid #cbd5e1', background: '#fff', color: '#0f172a', cursor: 'pointer' }}
+                                  title="Dials through the Amazon Connect softphone (paid per minute after the free tier) — not your phone plan."
                                 >
-                                  Call
+                                  Softphone
                                 </button>
                               </>
                             )}
@@ -744,7 +787,8 @@ export default function ProbateLeads({ userId, onDraftContract }: { userId: stri
                             </button>
                           </div>
                         </div>
-                      ))}
+                        );
+                      })}
                     </td>
                     <td style={{ padding: 8, minWidth: 220 }}>
                       <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', marginBottom: 8 }}>
@@ -831,11 +875,22 @@ export default function ProbateLeads({ userId, onDraftContract }: { userId: stri
               <input type="checkbox" checked={manual.found} onChange={(e) => setManual({ ...manual, found: e.target.checked })} />
               I found contact details (uncheck if you looked and found nothing)
             </label>
+            {manual.found && !manual.phone.trim() && !manual.email.trim() && (
+              <p style={{ fontSize: 12.5, color: '#b45309', margin: '0 0 12px' }}>
+                To save this as &ldquo;found&rdquo;, enter at least a phone number or an email above — a found contact with no way to reach them cannot be saved.
+              </p>
+            )}
             <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
               <button type="button" onClick={() => { setManual(null); setSkipTraceNote(''); }} style={{ padding: '8px 14px', borderRadius: 6, border: '1px solid #cbd5e1', background: '#fff', color: '#0f172a', cursor: 'pointer' }}>
                 Cancel
               </button>
-              <button type="button" onClick={saveManual} disabled={manualBusy} style={{ padding: '8px 14px', borderRadius: 6, border: 'none', background: '#0f172a', color: '#fff', cursor: 'pointer' }}>
+              <button
+                type="button"
+                onClick={saveManual}
+                disabled={manualBusy || (manual.found && !manual.phone.trim() && !manual.email.trim())}
+                title={manual.found && !manual.phone.trim() && !manual.email.trim() ? 'Enter a phone number or an email to save this as found.' : undefined}
+                style={{ padding: '8px 14px', borderRadius: 6, border: 'none', background: '#0f172a', color: '#fff', cursor: manualBusy || (manual.found && !manual.phone.trim() && !manual.email.trim()) ? 'not-allowed' : 'pointer', opacity: manualBusy || (manual.found && !manual.phone.trim() && !manual.email.trim()) ? 0.5 : 1 }}
+              >
                 {manualBusy ? 'Saving…' : 'Save contact details'}
               </button>
             </div>

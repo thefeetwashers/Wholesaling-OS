@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { SCRIPT_TEMPLATES, mergeTemplate } from '../lib/scripts-data';
+import { SCRIPT_TEMPLATES, mergeTemplate, stripUnfilledMergeFields } from '../lib/scripts-data';
 import {
   loadMyLeads,
   logCall,
@@ -42,6 +42,11 @@ const card: React.CSSProperties = { background: '#1e293b', padding: 16, borderRa
 // only — nothing here auto-dials. The button lives inside the
 // blocklist-cleared channel row, so it follows the same gate as every
 // other channel: no call until the blocklist check answers "clear".
+// Slice 143 — the button is labelled "Softphone (Connect)" so it is
+// never confused with "Call (my phone)" (the free tel: link beside
+// it, which dials from the wholesaler's own phone under their plan);
+// the WhatsApp link beside them opens the chat — the call starts
+// from the call icon inside WhatsApp.
 function dispatchConnectCall(phone: string) {
   window.dispatchEvent(new CustomEvent('ws:connect-call', { detail: { phone } }));
 }
@@ -62,13 +67,19 @@ export default function CommsCenter({ userId }: { userId: string | null }) {
 
   const lead = leads.find((l) => l.id === leadId) || null;
   const tpl = SCRIPT_TEMPLATES.find((s) => s.key === tplKey) || SCRIPT_TEMPLATES[0];
-  const merged = mergeTemplate(tpl.body, {
+  // Slice 145 — strip merge fields that were never filled in
+  // ({you} / {name} / {address} / {city} / {biz}) before the
+  // script is previewed, copied, or opened in another app —
+  // the same job the probate modals' cleanPlaceholders does
+  // for their own templates. A leftover "{name}" in a text a
+  // seller receives reads as a broken mail-merge.
+  const merged = stripUnfilledMergeFields(mergeTemplate(tpl.body, {
     name: lead?.owner_name || '{name}',
     you: you || '{you}',
     biz: biz || '{biz}',
     city: lead?.city || '{city}',
     address: lead?.property_address || '{address}',
-  });
+  }));
   const links = lead ? channelLinks(lead, merged) : null;
   const dnc = lead ? isDoNotContact(lead) : false;
   // Slice 115 — the courtesy hold rides alongside consent and the
@@ -101,6 +112,13 @@ export default function CommsCenter({ userId }: { userId: string | null }) {
     setMsg('');
   };
 
+  // Slice 145 — a tap OPENS the channel in the wholesaler's
+  // own phone/mail app; it does not send. The log row records
+  // the tap as 'prepared' (see lib/outreach.ts logOutreach),
+  // never as 'sent' or 'contacted' — the browser cannot know
+  // whether the message was actually sent, so the log must
+  // not claim it was. Same false-log flaw the probate modals
+  // were fixed for.
   const tapChannel = (channel: 'call' | 'sms' | 'whatsapp' | 'email') => {
     if (!lead) return;
     logOutreach(userId, lead.id || null, channel, tpl.key).catch(() => {});
@@ -244,12 +262,12 @@ export default function CommsCenter({ userId }: { userId: string | null }) {
               )}
               {checkState === 'clear' && links && (
                 <div style={{ fontSize: 13.5 }}>
-                  <p>Clear — not on the blocklist. Tap a channel; each tap is logged to this lead:</p>
+                  <p>Clear — not on the blocklist. Tap a channel; each tap is logged as opened — the message itself sends from your own phone app, so the log records the tap, never a send:</p>
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
-                    {links.tel && <a href={links.tel} onClick={() => tapChannel('call')}>📞 Call {firstPhone(lead)}</a>}
+                    {links.tel && <a href={links.tel} onClick={() => tapChannel('call')} title="Dials from your own phone — free under your unlimited-minutes plan. The platform makes no call and pays nothing.">📞 Call (my phone)</a>}
                     {links.tel && firstPhone(lead) && (
-                      <button type="button" onClick={() => dispatchConnectCall(firstPhone(lead) as string)}>
-                        📞 Call via Connect
+                      <button type="button" onClick={() => dispatchConnectCall(firstPhone(lead) as string)} title="Dials through the Amazon Connect softphone (paid per minute after the free tier) — not your phone plan.">
+                        📞 Softphone (Connect)
                       </button>
                     )}
                     {links.sms && <a href={links.sms} onClick={() => tapChannel('sms')}>💬 Text</a>}

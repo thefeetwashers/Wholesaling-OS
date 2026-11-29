@@ -64,7 +64,8 @@ export default function SealedOffice({ userId, access }: { userId: string; acces
         </p>
       )}
       <p style={{ fontSize: 13.5, color: '#94a3b8' }}>
-        We keep a sealed office for at least 12 months after it lapses. Nothing is sold, shared, or shown to
+        A sealed office is kept — there is no deletion mechanism in the platform, so nothing is deleted
+        on a schedule; the seal holds by inaction, not by a retention timer. Nothing is sold, shared, or shown to
         any other wholesaler — the seal is the same row-level security that protected your office while you worked, and it
         does not lift until you are back. The platform owner can still open it for support, and never shares, sells, or contacts your leads, buyers, or sellers.
       </p>

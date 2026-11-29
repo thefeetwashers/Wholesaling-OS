@@ -229,6 +229,7 @@ export const DISTRESSED_FEEDS: DistressedFeed[] = [
     stale: true,
     warning:
       'STALE DATA: this feed was last updated 2026-04-30 — about 6.5 months before verification. Treat every Kansas City row as out of date until the city refreshes the dataset; never present it as live or current.',
+    note: 'Case number is the casenumber field, verified live Nov 29, 2026 (e.g. NPD-2023-00112). A row whose date_found is in the future is shown with no opened date and a flag — never as opened in the future.',
     orderField: 'date_found',
   },
 ];
@@ -415,9 +416,12 @@ export function normalizeRow(feed: DistressedFeed, raw: Record<string, unknown>)
       break;
     }
     case 'kansas-city': {
-      // No case-number field is in this feed's verified field
-      // list — the case number is left blank, never guessed.
-      row.caseNumber = '';
+      // Case number IS in this feed: the casenumber field,
+      // verified live Nov 29, 2026 (e.g. "NPD-2023-00112") —
+      // the earlier "no case-number field" note was wrong and
+      // is corrected here, so KC rows carry a case number into
+      // leads/CSV and case-number dedupe works for KC too.
+      row.caseNumber = str(raw.casenumber);
       row.address = str(raw.full_address);
       row.addressUnknown = !row.address;
       row.violation = str(raw.description);
@@ -428,6 +432,27 @@ export function normalizeRow(feed: DistressedFeed, raw: Record<string, unknown>)
     }
     default:
       break;
+  }
+  // Slice 145 (A22b) — a future openedDate is junk, never a real
+  // date: a live KC row carried date_found 2029-10-21, three
+  // years in the future, and the UI sorts "newest first", so it
+  // topped the list. Suppress the date (same treatment as the
+  // stale flag: the row stays, the false fact does not) and say
+  // so on the row, so the wholesaler sees why it has no date.
+  // Applies to every feed, not just KC — no feed may show a
+  // case as opened in the future.
+  if (row.openedDate) {
+    const today = new Date().toISOString().slice(0, 10);
+    if (row.openedDate > today) {
+      const bad = row.openedDate;
+      row.openedDate = '';
+      row.detailNote = [
+        row.detailNote,
+        `Opened date on the feed was ${bad} (in the future) — shown as unknown, not as a real date.`,
+      ]
+        .filter(Boolean)
+        .join(' ');
+    }
   }
   return row;
 }
@@ -453,7 +478,14 @@ export function buildFeedUrl(feed: DistressedFeed, limit: number): string {
 
 /** Fetch one feed's open rows, normalized. Throws with a plain
  * message naming the feed when the fetch or the parse fails — the
- * caller shows that honestly instead of an empty table. */
+ * caller shows that honestly instead of an empty table.
+ * Slice 145 (A22b): rows with no opened date (including rows
+ * whose feed date was in the future and was suppressed in
+ * normalizeRow) sort AFTER dated rows, keeping the feed's own
+ * newest-first order otherwise — so a junk future-dated row can
+ * no longer top the list just because the feed ordered it first.
+ * The sort is stable (Array sort is stable in modern JS), so
+ * dated rows keep exactly the feed's order. */
 export async function fetchFeedRows(feed: DistressedFeed, limit = 25): Promise<DistressedRow[]> {
   const res = await fetch(buildFeedUrl(feed, limit));
   if (!res.ok) {
@@ -462,17 +494,21 @@ export async function fetchFeedRows(feed: DistressedFeed, limit = 25): Promise<D
     );
   }
   const data: unknown = await res.json();
+  let rows: DistressedRow[];
   if (feed.kind === 'socrata') {
     if (!Array.isArray(data)) {
       throw new Error(`${feed.city}: the feed answered in an unexpected shape — no rows were loaded.`);
     }
-    return (data as Record<string, unknown>[]).map((r) => normalizeRow(feed, r));
+    rows = (data as Record<string, unknown>[]).map((r) => normalizeRow(feed, r));
+  } else {
+    const features = (data as { features?: { attributes?: Record<string, unknown> }[] } | null)?.features;
+    if (!Array.isArray(features)) {
+      throw new Error(`${feed.city}: the feed answered in an unexpected shape — no rows were loaded.`);
+    }
+    rows = features.map((f) => normalizeRow(feed, f.attributes || {}));
   }
-  const features = (data as { features?: { attributes?: Record<string, unknown> }[] } | null)?.features;
-  if (!Array.isArray(features)) {
-    throw new Error(`${feed.city}: the feed answered in an unexpected shape — no rows were loaded.`);
-  }
-  return features.map((f) => normalizeRow(feed, f.attributes || {}));
+  // Dated rows first (feed order), undated rows last.
+  return rows.sort((a, b) => (a.openedDate ? 0 : 1) - (b.openedDate ? 0 : 1));
 }
 
 const NOLA_VIOLATIONS_ENDPOINT = 'https://data.nola.gov/resource/3ehi-je3s.json';

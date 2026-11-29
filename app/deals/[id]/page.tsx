@@ -75,7 +75,11 @@ import {
   shareContact,
   unpublishDeal,
   republishDeal,
+  updatePublishedDeal,
+  deletePublishedDeal,
+  invokeMatchAlertBestEffort,
   type PublishedDeal,
+  type DealComp,
   type DealResponse,
 } from '../../../lib/published-deals';
 import { findMatchingBuyers, type BuyBoxForMatching } from '../../../lib/match-buy-box';
@@ -103,6 +107,8 @@ import PropertyMap from '../../../components/PropertyMap';
 import DealAttentionStats from '../../../components/DealAttentionStats';
 import DealStatusBadge from '../../../components/DealStatusBadge';
 import CopyDealToOblButton from '../../../components/CopyDealToOblButton';
+import DealTextBuyers from '../../../components/DealTextBuyers';
+import FundReadyChecklist from '../../../components/FundReadyChecklist';
 import { updateDealStatus, normalizeDealStatus, DEAL_STATUSES, type DealStatus } from '../../../lib/deal-status';
 import { openCopilot, redactPhoneNumbers } from '../../../lib/ai-copilot';
 
@@ -218,6 +224,28 @@ export default function DealDetailPage() {
   const [offerDone, setOfferDone] = useState('');
   const [msg, setMsg] = useState('');
   const [err, setErr] = useState('');
+  // Slice 146 — owner edit + delete. Money inputs start EMPTY
+  // unless the deal already has a typed value: the form is
+  // initialized from the deal's own saved data when opened (that
+  // is the deal's real data, not pre-filling), and blank stays
+  // blank when the deal has none. Comps start from the deal's
+  // own comps (max 4); an all-blank comp row is dropped on save
+  // rather than stored as an empty comp. statsRefresh remounts
+  // DealAttentionStats after a save so its price history (and
+  // the "now asking" line) refetches — its view counter is
+  // session-guarded, so the remount does not count a new view.
+  const [editOpen, setEditOpen] = useState(false);
+  const [editAsking, setEditAsking] = useState('');
+  const [editArvLow, setEditArvLow] = useState('');
+  const [editArvHigh, setEditArvHigh] = useState('');
+  const [editNotes, setEditNotes] = useState('');
+  const [editComps, setEditComps] = useState<DealComp[]>([]);
+  const [editBusy, setEditBusy] = useState(false);
+  const [editErr, setEditErr] = useState('');
+  const [editDone, setEditDone] = useState('');
+  const [deleteConfirm, setDeleteConfirm] = useState(false);
+  const [deleteBusy, setDeleteBusy] = useState(false);
+  const [statsRefresh, setStatsRefresh] = useState(0);
 
   useEffect(() => {
     if (!id) return;
@@ -582,6 +610,138 @@ export default function DealDetailPage() {
     }
   };
 
+  // Slice 146 — owner edit. The form opens initialized from the
+  // deal's own saved values (real data, not pre-filled money);
+  // a field the deal never had starts blank. On save only the
+  // five editable fields are written (updatePublishedDeal),
+  // the price change is recorded in history inside that call,
+  // and a price DROP on an Active + published deal invokes the
+  // match alert once, best-effort — a refused or unavailable
+  // alert never fails the edit, it adds an honest note. A price
+  // increase or an unchanged price never invokes. After a save
+  // the deal shown on the page is the updated row, and the
+  // attention stats remount so the new history row shows.
+  const blankComp = (): DealComp => ({
+    address: null,
+    sold_price: null,
+    beds: null,
+    baths: null,
+    sqft: null,
+    sold_date: null,
+  });
+
+  const openEdit = () => {
+    if (!deal) return;
+    const numStr = (v: number | null | undefined): string =>
+      typeof v === 'number' && Number.isFinite(v) ? String(v) : '';
+    setEditAsking(numStr(deal.asking_price));
+    setEditArvLow(numStr(deal.arv_low));
+    setEditArvHigh(numStr(deal.arv_high));
+    setEditNotes(deal.notes || '');
+    const savedComps = Array.isArray(deal.comps) ? deal.comps.slice(0, 4) : [];
+    const slots: DealComp[] = [0, 1, 2, 3].map((i) => savedComps[i] || blankComp());
+    setEditComps(slots);
+    setEditErr('');
+    setEditDone('');
+    setEditOpen(true);
+  };
+
+  const setEditComp = (i: number, patch: Partial<DealComp>) => {
+    setEditComps((prev) => prev.map((c, j) => (j === i ? { ...c, ...patch } : c)));
+  };
+
+  const editNumOrNull = (v: string): number | null => {
+    if (v.trim() === '') return null;
+    const cleaned = v.replace(/[^0-9.]/g, '');
+    if (cleaned === '') return null;
+    const n = Number(cleaned);
+    return Number.isFinite(n) ? n : null;
+  };
+
+  const saveEdit = async () => {
+    if (!userId || !deal?.id || editBusy) return;
+    setEditBusy(true);
+    setEditErr('');
+    setEditDone('');
+    setMsg('');
+    try {
+      // All-blank comp rows are dropped, not stored as empty
+      // comps; a comp the owner cleared entirely is removed.
+      const comps = editComps.filter(
+        (c) =>
+          (c.address || '').trim() !== '' ||
+          c.sold_price != null ||
+          c.beds != null ||
+          c.baths != null ||
+          c.sqft != null ||
+          (c.sold_date || '').trim() !== ''
+      );
+      const result = await updatePublishedDeal(userId, deal.id, {
+        asking_price: editNumOrNull(editAsking),
+        arv_low: editNumOrNull(editArvLow),
+        arv_high: editNumOrNull(editArvHigh),
+        notes: editNotes.trim() === '' ? null : editNotes.trim(),
+        comps,
+      });
+      const updated = result.deal;
+      setDeal(updated);
+      setStatsRefresh((n) => n + 1);
+      let note = 'Deal updated.';
+      if (result.priceHistoryWarning) note += ` ${result.priceHistoryWarning}`;
+      // Price-drop alert: only a real drop, only while Active +
+      // published — the same gate as DealTextBuyers. Best-effort
+      // only; the edit already stands.
+      if (
+        result.priceChanged &&
+        result.oldPrice != null &&
+        result.newPrice != null &&
+        result.newPrice < result.oldPrice &&
+        updated.published !== false &&
+        (updated.status || 'Active') === 'Active'
+      ) {
+        const alertRes = await invokeMatchAlertBestEffort({
+          dealId: deal.id,
+          event: 'price-drop',
+          oldPrice: result.oldPrice,
+          newPrice: result.newPrice,
+        });
+        if (!alertRes) {
+          note += ' Price saved. Match alerts were not sent: the match-alert service is not available yet.';
+        } else if (!alertRes.ok) {
+          note += ` Price saved. Match alerts were not sent: ${alertRes.error || 'the alert service refused the request.'}`;
+        } else if (alertRes.sent != null || alertRes.skipped != null || alertRes.failed != null) {
+          note += ` Match alerts sent — sent ${alertRes.sent ?? 0}, skipped ${alertRes.skipped ?? 0}, failed ${alertRes.failed ?? 0}.`;
+        } else {
+          note += ' Match alerts were sent.';
+        }
+      }
+      setEditDone(note);
+      setEditOpen(false);
+    } catch (e) {
+      setEditErr((e as Error)?.message || 'The deal could not be updated.');
+    } finally {
+      setEditBusy(false);
+    }
+  };
+
+  // Slice 146 — owner delete. Two taps: the first shows the
+  // plain confirmation, the second really deletes. The deal
+  // page no longer exists afterwards, so the owner is sent to
+  // /deals. Deleting an unpublished deal works the same way.
+  const doDelete = async () => {
+    if (!userId || !deal?.id || deleteBusy) return;
+    setDeleteBusy(true);
+    setMsg('');
+    try {
+      await deletePublishedDeal(userId, deal.id);
+      window.location.assign('/deals');
+    } catch (e) {
+      setMsg((e as Error)?.message || 'The deal could not be deleted.');
+      setDeleteConfirm(false);
+      setDeleteBusy(false);
+    }
+  };
+
   if (loading) {
     return (
       <main style={{ maxWidth: 900, margin: '0 auto', padding: 24, fontFamily: 'system-ui, sans-serif' }}>
@@ -661,6 +821,11 @@ export default function DealDetailPage() {
         {deal.created_at ? ` · Published ${new Date(deal.created_at).toLocaleDateString()}` : ''}
       </p>
       {msg && <p style={{ fontSize: 14 }}>{msg}</p>}
+      {/* Slice 144 — fund-ready checklist + badge. The checklist
+          is owner-only and hand-tapped (never auto-checked); the
+          badge shows to every viewer once all five are true, with
+          the honest copy. Pre-migration the section hides. */}
+      {deal.id && <FundReadyChecklist dealId={deal.id} userId={userId} isOwner={isOwner} />}
       <div style={{ marginTop: 12 }}>
         <button
           type="button"
@@ -708,8 +873,12 @@ export default function DealDetailPage() {
 
       {/* Slice 133 — real attention stats for this deal (views counted
           server-side, responses counted live, days on market from the
-          real created_at, price drops only from recorded history). */}
-      <DealAttentionStats dealId={deal.id} createdAt={deal.created_at} askingPrice={deal.asking_price} />
+          real created_at, price drops only from recorded history).
+          Slice 146 — keyed by statsRefresh so an owner price edit
+          remounts it and the new history row + "now asking" line
+          show at once; the view count is session-guarded, so the
+          remount does not count another view. */}
+      <DealAttentionStats key={`${deal.id}-${statsRefresh}`} dealId={deal.id} createdAt={deal.created_at} askingPrice={deal.asking_price} />
       <h2 style={{ fontSize: 18, marginTop: 24 }}>Property facts</h2>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: 10, background: '#fff', color: '#0f172a', border: '1px solid #e2e8f0', borderRadius: 10, padding: 16 }}>
         <div><div style={{ fontSize: 12, color: '#64748b' }}>Property type</div><div>{val(deal.property_type)}</div></div>
@@ -957,6 +1126,200 @@ export default function DealDetailPage() {
             </div>
             <div style={{ marginTop: 12 }}>
               <CopyDealToOblButton deal={deal} />
+            </div>
+            {/* Slice 143 — owner-only "Text matching buyers about
+                this deal": the wholesaler's own CRM buyers whose
+                buy box matches, opted in, one explicit tap —
+                never auto-send. Hedge funds are never texted. */}
+            {deal.published !== false && userId && (
+              <DealTextBuyers deal={deal} userId={userId} dealStatus={dealStatus} />
+            )}
+            {/* Slice 146 — owner-only edit + delete. The edit form
+                covers asking price, ARV low/high, notes, and
+                comps (max 4, wholesaler-entered only) — the only
+                editable fields. Money inputs show the deal's own
+                saved value when it has one and start empty when
+                it has none; nothing is pre-filled. Deleting
+                removes the deal from the public directory and
+                cannot be undone. */}
+            <div style={{ marginTop: 12, borderTop: '1px solid #e2e8f0', paddingTop: 12 }}>
+              <h3 style={{ fontSize: 15, margin: '0 0 6px' }}>Manage this deal</h3>
+              {editDone && <p style={{ fontSize: 13, color: '#0f766e' }}>{editDone}</p>}
+              {!editOpen ? (
+                <span style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                  <button
+                    type="button"
+                    onClick={openEdit}
+                    style={{ padding: '8px 14px', borderRadius: 8, border: '1px solid #0f766e', background: '#fff', color: '#0f766e', fontWeight: 700, cursor: 'pointer' }}
+                  >
+                    Edit deal
+                  </button>
+                  {!deleteConfirm ? (
+                    <button
+                      type="button"
+                      onClick={() => setDeleteConfirm(true)}
+                      style={{ padding: '8px 14px', borderRadius: 8, border: '1px solid #7f1d1d', background: '#fff', color: '#b91c1c', fontWeight: 700, cursor: 'pointer' }}
+                    >
+                      Delete deal
+                    </button>
+                  ) : (
+                    <span style={{ fontSize: 13 }}>
+                      <span style={{ display: 'block', color: '#b91c1c', marginBottom: 6 }}>
+                        Delete this deal? It will be removed from the public directory. This cannot be undone.
+                      </span>
+                      <button
+                        type="button"
+                        onClick={doDelete}
+                        disabled={deleteBusy}
+                        style={{ padding: '8px 14px', borderRadius: 8, border: 'none', background: '#b91c1c', color: '#fff', fontWeight: 700, cursor: 'pointer', marginRight: 8 }}
+                      >
+                        {deleteBusy ? 'Deleting…' : 'Yes, delete this deal'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDeleteConfirm(false)}
+                        disabled={deleteBusy}
+                        style={{ padding: '8px 14px', borderRadius: 8, border: '1px solid #cbd5e1', background: '#fff', color: '#0f172a', cursor: 'pointer' }}
+                      >
+                        Cancel
+                      </button>
+                    </span>
+                  )}
+                </span>
+              ) : (
+                <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 8, padding: 12 }}>
+                  <p style={{ fontSize: 13, color: '#475569', margin: '0 0 10px' }}>
+                    Only the asking price, ARV range, notes, and sold comparables can be changed here. Money fields
+                    show the deal&apos;s own saved value when it has one and stay empty when it has none. A lower
+                    asking price on an Active deal alerts matching buyers once.
+                  </p>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: 8 }}>
+                    <label style={{ fontSize: 13 }}>
+                      Asking price ($)
+                      <input
+                        value={editAsking}
+                        onChange={(e) => setEditAsking(e.target.value)}
+                        placeholder=""
+                        inputMode="decimal"
+                        style={{ display: 'block', width: '100%', marginTop: 3, padding: 8, border: '1px solid #cbd5e1', borderRadius: 6, fontSize: 14, boxSizing: 'border-box' }}
+                      />
+                    </label>
+                    <label style={{ fontSize: 13 }}>
+                      Est. ARV low ($)
+                      <input
+                        value={editArvLow}
+                        onChange={(e) => setEditArvLow(e.target.value)}
+                        placeholder=""
+                        inputMode="decimal"
+                        style={{ display: 'block', width: '100%', marginTop: 3, padding: 8, border: '1px solid #cbd5e1', borderRadius: 6, fontSize: 14, boxSizing: 'border-box' }}
+                      />
+                    </label>
+                    <label style={{ fontSize: 13 }}>
+                      Est. ARV high ($)
+                      <input
+                        value={editArvHigh}
+                        onChange={(e) => setEditArvHigh(e.target.value)}
+                        placeholder=""
+                        inputMode="decimal"
+                        style={{ display: 'block', width: '100%', marginTop: 3, padding: 8, border: '1px solid #cbd5e1', borderRadius: 6, fontSize: 14, boxSizing: 'border-box' }}
+                      />
+                    </label>
+                  </div>
+                  <label style={{ display: 'block', fontSize: 13, marginTop: 8 }}>
+                    Notes (public)
+                    <textarea
+                      value={editNotes}
+                      onChange={(e) => setEditNotes(e.target.value)}
+                      rows={2}
+                      style={{ display: 'block', width: '100%', marginTop: 3, padding: 8, border: '1px solid #cbd5e1', borderRadius: 6, fontSize: 14, boxSizing: 'border-box' }}
+                    />
+                  </label>
+                  <h4 style={{ fontSize: 14, margin: '12px 0 6px' }}>Sold comparables (up to 4, entered by you only)</h4>
+                  {editComps.map((c, i) => (
+                    <div key={i} style={{ border: '1px solid #e2e8f0', borderRadius: 8, padding: 10, marginBottom: 8 }}>
+                      <p style={{ fontSize: 13, fontWeight: 700, margin: '0 0 8px' }}>Comp {i + 1}</p>
+                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))', gap: 8 }}>
+                        <label style={{ fontSize: 13 }}>
+                          Address
+                          <input
+                            value={c.address || ''}
+                            onChange={(e) => setEditComp(i, { address: e.target.value.trim() === '' ? null : e.target.value })}
+                            style={{ display: 'block', width: '100%', marginTop: 3, padding: 8, border: '1px solid #cbd5e1', borderRadius: 6, fontSize: 14, boxSizing: 'border-box' }}
+                          />
+                        </label>
+                        <label style={{ fontSize: 13 }}>
+                          Sold price ($)
+                          <input
+                            value={c.sold_price ?? ''}
+                            onChange={(e) => setEditComp(i, { sold_price: e.target.value.trim() === '' ? null : editNumOrNull(e.target.value) })}
+                            placeholder=""
+                            inputMode="decimal"
+                            style={{ display: 'block', width: '100%', marginTop: 3, padding: 8, border: '1px solid #cbd5e1', borderRadius: 6, fontSize: 14, boxSizing: 'border-box' }}
+                          />
+                        </label>
+                        <label style={{ fontSize: 13 }}>
+                          Beds
+                          <input
+                            value={c.beds ?? ''}
+                            onChange={(e) => setEditComp(i, { beds: e.target.value.trim() === '' ? null : editNumOrNull(e.target.value) })}
+                            placeholder=""
+                            inputMode="decimal"
+                            style={{ display: 'block', width: '100%', marginTop: 3, padding: 8, border: '1px solid #cbd5e1', borderRadius: 6, fontSize: 14, boxSizing: 'border-box' }}
+                          />
+                        </label>
+                        <label style={{ fontSize: 13 }}>
+                          Baths
+                          <input
+                            value={c.baths ?? ''}
+                            onChange={(e) => setEditComp(i, { baths: e.target.value.trim() === '' ? null : editNumOrNull(e.target.value) })}
+                            placeholder=""
+                            inputMode="decimal"
+                            style={{ display: 'block', width: '100%', marginTop: 3, padding: 8, border: '1px solid #cbd5e1', borderRadius: 6, fontSize: 14, boxSizing: 'border-box' }}
+                          />
+                        </label>
+                        <label style={{ fontSize: 13 }}>
+                          Sq ft
+                          <input
+                            value={c.sqft ?? ''}
+                            onChange={(e) => setEditComp(i, { sqft: e.target.value.trim() === '' ? null : editNumOrNull(e.target.value) })}
+                            placeholder=""
+                            inputMode="decimal"
+                            style={{ display: 'block', width: '100%', marginTop: 3, padding: 8, border: '1px solid #cbd5e1', borderRadius: 6, fontSize: 14, boxSizing: 'border-box' }}
+                          />
+                        </label>
+                        <label style={{ fontSize: 13 }}>
+                          Sold date
+                          <input
+                            type="date"
+                            value={c.sold_date || ''}
+                            onChange={(e) => setEditComp(i, { sold_date: e.target.value.trim() === '' ? null : e.target.value })}
+                            style={{ display: 'block', width: '100%', marginTop: 3, padding: 8, border: '1px solid #cbd5e1', borderRadius: 6, fontSize: 14, boxSizing: 'border-box' }}
+                          />
+                        </label>
+                      </div>
+                    </div>
+                  ))}
+                  {editErr && <p style={{ fontSize: 13, color: '#b91c1c' }}>{editErr}</p>}
+                  <span style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+                    <button
+                      type="button"
+                      onClick={saveEdit}
+                      disabled={editBusy}
+                      style={{ padding: '10px 18px', borderRadius: 8, border: 'none', background: '#0f766e', color: '#fff', fontWeight: 700, cursor: 'pointer' }}
+                    >
+                      {editBusy ? 'Saving…' : 'Save changes'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setEditOpen(false)}
+                      disabled={editBusy}
+                      style={{ padding: '10px 18px', borderRadius: 8, border: '1px solid #cbd5e1', background: '#fff', color: '#0f172a', cursor: 'pointer' }}
+                    >
+                      Cancel
+                    </button>
+                  </span>
+                </div>
+              )}
             </div>
             {responses.length > 0 && (
               <>

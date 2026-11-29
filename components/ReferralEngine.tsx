@@ -42,12 +42,14 @@ export default function ReferralEngine({ userId }: { userId: string }) {
 
   return (
     <section style={{ background: '#1e293b', padding: 20, borderRadius: 12, marginTop: 24 }}>
-      <h2>🎁 Give a month, get a month</h2>
+      <h2>🎁 Subscriber referral — give a month, get a month</h2>
       <p style={{ fontSize: 13.5, color: '#94a3b8', maxWidth: 780 }}>
         Share your link with a wholesaler who should be working in here. When they sign up through it and their
         <strong> paid</strong> subscription starts, the owner credits your account one month — $150 — against your
         next bill. The honest rules: trials don&rsquo;t count, the credit is a bill credit and never cash, and the
         owner applies it by hand — nothing is billed or paid automatically, so nobody can game it.
+        This is the subscriber referral — it is not the seller referral, which pays $1,000 when a
+        referred seller&rsquo;s deal closes and funds.
       </p>
       {slug ? (
         <>

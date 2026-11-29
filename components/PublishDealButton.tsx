@@ -26,7 +26,7 @@
 // world-writable.
 
 import { useState } from 'react';
-import { publishDeal, DEAL_CONDITIONS, type PublishedDeal } from '../lib/published-deals';
+import { publishDeal, invokeMatchAlertBestEffort, DEAL_CONDITIONS, type PublishedDeal } from '../lib/published-deals';
 import type { Lead } from '../lib/leads';
 
 const inputStyle: React.CSSProperties = {
@@ -123,7 +123,28 @@ export default function PublishDealButton({
         notes: form.notes,
         comps: [],
       });
-      setDone('Published — this deal is now on the public Off-Market Deals page (/deals). The street address and seller contact are not shown.');
+      const publishedNote = 'Published — this deal is now on the public Off-Market Deals page (/deals). The street address and seller contact are not shown.';
+      // Slice 146, match-alert call site #1 — a NEW publish
+      // alerts matching buyers once, best-effort: the publish
+      // already succeeded above and nothing here can fail it.
+      // Republish (republishDeal) is the same deal returning,
+      // not a new deal — no invoke there. When the alert helper
+      // is unavailable or refuses, the note says so honestly
+      // instead of claiming alerts went out.
+      let alertNote = '';
+      if (deal.id) {
+        const alertRes = await invokeMatchAlertBestEffort({ dealId: deal.id, event: 'published' });
+        if (!alertRes) {
+          alertNote = ' Match alerts were not sent: the match-alert service is not available yet.';
+        } else if (!alertRes.ok) {
+          alertNote = ` Match alerts were not sent: ${alertRes.error || 'the alert service refused the request.'}`;
+        } else if (alertRes.sent != null || alertRes.skipped != null || alertRes.failed != null) {
+          alertNote = ` Match alerts sent — sent ${alertRes.sent ?? 0}, skipped ${alertRes.skipped ?? 0}, failed ${alertRes.failed ?? 0}.`;
+        } else {
+          alertNote = ' Match alerts were sent.';
+        }
+      }
+      setDone(`${publishedNote}${alertNote}`);
       setOpen(false);
       if (onPublished) onPublished(deal);
     } catch (e) {

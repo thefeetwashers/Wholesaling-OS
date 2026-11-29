@@ -78,8 +78,8 @@ export default function AuctionFeed({ onNavigate }: { onNavigate: (view: string)
   return (
     <section style={{ background: '#16213a', border: '1px solid rgba(148,163,184,0.28)', borderRadius: 16, padding: '20px 24px', marginBottom: 16 }}>
       <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, flexWrap: 'wrap' }}>
-        <h2 style={{ margin: 0, fontSize: 20 }}>🔨 Live Auction Feed</h2>
-        <span style={{ fontSize: 12.5, color: '#94a3b8' }}>Government real-estate auctions, happening now</span>
+        <h2 style={{ margin: 0, fontSize: 20 }}>🔨 Auction Feed</h2>
+        <span style={{ fontSize: 12.5, color: '#94a3b8' }}>Government real-estate auctions — live once the platform&rsquo;s BidProwl key is connected</span>
         <span style={{ marginLeft: 'auto', display: 'flex', gap: 6, flexWrap: 'wrap' }}>
           {STATES.map((s) => (
             <button

@@ -27,12 +27,15 @@
 // (?role=buyer), not only from localStorage, so a shared invite
 // link pre-selects Buyer. One canonical link: /join?role=buyer.
 // ?ref=<slug> (the inviter's public_slug) is stashed as
-// 'ws_invite_ref' for later attribution — nothing reads it yet,
-// and no attribution is claimed.
+// 'ws_invite_ref' for later attribution — AuthPanel consumes it
+// (Slice 145, audit A25) alongside 'ws_ref' and resolves it via
+// public_referrer_id into profiles.referred_by. No user-facing
+// copy claims attribution until it is verified live.
 
 'use client';
 
 import { useEffect, useState } from 'react';
+import { BUYER_TYPES, isBuyerType, PENDING_BUYER_TYPE_KEY } from '../../lib/buyer-types';
 
 // Query ?role= value -> card key + stored role. 'agent' maps to
 // the stored 'referrer' role, same as the card. An unknown value
@@ -43,6 +46,14 @@ const ROLE_FROM_QUERY: Record<string, { key: string; role: string }> = {
   agent: { key: 'agent', role: 'referrer' },
   referrer: { key: 'agent', role: 'referrer' },
   seller: { key: 'seller', role: 'seller' },
+  // Slice 145 (audit §B.13) — lender and title doors: ?role=lender
+  // and ?role=title now pre-select their cards instead of silently
+  // pre-selecting nothing. Roles stay SELF-SELECTED — no
+  // verification gate in this slice; whether lender/title should
+  // be gated behind operator approval is still an open founder
+  // decision (audit §G.5).
+  lender: { key: 'lender', role: 'lender' },
+  title: { key: 'title', role: 'title' },
 };
 
 type JoinCard = {
@@ -55,6 +66,9 @@ type JoinCard = {
   // Stored role to preselect, or null for "I'm multiple" (no
   // preselection — the sign-in form's own default applies).
   role: string | null;
+  // Slice 142 — the Buyer card offers the buyer-type picker;
+  // the pick is stashed for /vip (see go()), never written here.
+  buyerTypePicker?: boolean;
 };
 
 const CARDS: JoinCard[] = [
@@ -63,15 +77,16 @@ const CARDS: JoinCard[] = [
     icon: '💵',
     title: 'Buyer',
     body: 'Set your buy box and see off-market deals that match when you check back in the app. Submit your own contact (private by default) + your buy box — matching deals appear in the app when you check back, never by email or text.',
-    note: 'After you create your buyer account, complete the Cash Buyer VIP Portal — your contact stays private until you and a wholesaler both agree to share on a deal.',
+    note: 'After you create your buyer account, complete the Cash Buyer VIP Portal — your contact stays private until you and a wholesaler both agree to share on a deal. Pick your buyer type below and it is filled in on the portal.',
     cta: 'Join as a buyer — free',
     role: 'buyer',
+    buyerTypePicker: true,
   },
   {
     key: 'wholesaler',
     icon: '🏘️',
     title: 'Wholesaler',
-    body: 'Find matching buyers for your off-market deals.',
+    body: 'Find matching buyers for your off-market deals. After you join, you can connect your own messaging (Twilio, SMSGate, TextBee, or WhatsApp) from your dashboard — optional, never required to sign up.',
     cta: 'Join as a wholesaler',
     role: 'wholesaler',
   },
@@ -93,6 +108,24 @@ const CARDS: JoinCard[] = [
     role: 'seller',
   },
   {
+    key: 'lender',
+    icon: '🏦',
+    title: 'Capital & Lending Partner',
+    body: 'Publish your lending criteria and review the commercial deal packets wholesalers chose to share with matched lenders.',
+    note: 'Lender roles are self-selected — no verification step yet. Nothing here is a funding commitment.',
+    cta: 'Join as a lender — free',
+    role: 'lender',
+  },
+  {
+    key: 'title',
+    icon: '🏛️',
+    title: 'Title Company',
+    body: 'Link your company listing and see the escrow files assigned to you, with their milestones and dates.',
+    note: 'Title roles are self-selected — no verification step yet.',
+    cta: 'Join as a title company — free',
+    role: 'title',
+  },
+  {
     key: 'multiple',
     icon: '🧭',
     title: 'I\u2019m multiple',
@@ -106,6 +139,9 @@ const CARDS: JoinCard[] = [
 export default function JoinPage() {
   const [going, setGoing] = useState('');
   const [preselected, setPreselected] = useState('');
+  // Slice 142 — buyer type picked on the Buyer card. Blank by
+  // default: no type is pre-selected, and blank stays blank.
+  const [buyerType, setBuyerType] = useState('');
   // Slice 133 — ?role=buyer (or another role) pre-selects its
   // card; ?ref= is stashed for later attribution. Reading the
   // query on mount (window.location) needs no Suspense boundary.
@@ -129,6 +165,14 @@ export default function JoinPage() {
         localStorage.setItem('ws_pending_role', card.role);
       } else {
         localStorage.removeItem('ws_pending_role');
+      }
+      // Slice 142 — /join writes no buy box (an account is needed
+      // first), so a type picked on the Buyer card is stashed for
+      // /vip, which prefills its picker from it once. Blank
+      // stashes nothing; a non-buyer card leaves any stash alone.
+      if (card.key === 'buyer') {
+        if (isBuyerType(buyerType)) localStorage.setItem(PENDING_BUYER_TYPE_KEY, buyerType);
+        else localStorage.removeItem(PENDING_BUYER_TYPE_KEY);
       }
     } catch { /* no storage — signup still works, role defaults */ }
     window.location.href = '/#signin';
@@ -169,6 +213,22 @@ export default function JoinPage() {
             </h2>
             <p style={{ fontSize: 13.5, color: '#cbd5e1', lineHeight: 1.55, margin: '0 0 8px' }}>{card.body}</p>
             {card.note && <p style={{ fontSize: 12.5, color: '#94a3b8', lineHeight: 1.5, margin: '0 0 10px' }}>{card.note}</p>}
+            {/* Slice 142 — buyer type picker on the Buyer card:
+                all five types with their one-line descriptions.
+                Optional: blank stays blank, and /vip stays blank. */}
+            {card.buyerTypePicker && (
+              <label style={{ display: 'block', fontSize: 13, marginBottom: 10 }}>
+                Buyer type (optional)
+                <select
+                  value={buyerType}
+                  onChange={(e) => setBuyerType(e.target.value)}
+                  style={{ width: '100%', padding: '8px 10px', border: '1px solid #cbd5e1', borderRadius: 6, boxSizing: 'border-box', fontSize: 13, marginTop: 4 }}
+                >
+                  <option value="">No type selected</option>
+                  {BUYER_TYPES.map((t) => <option key={t.value} value={t.value}>{t.label} — {t.description}</option>)}
+                </select>
+              </label>
+            )}
             <button
               type="button"
               onClick={() => go(card)}

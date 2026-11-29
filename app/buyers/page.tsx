@@ -16,10 +16,12 @@
 // (components/CashBuyersDealBlast.tsx) has no URL route and no
 // buyer-focus prop — it is an in-app dashboard view switched by
 // sidebar state — so there is no clean deep-link to open it with
-// a buyer pre-focused. The button therefore links to the
-// dashboard home and says plainly to open Cash Buyers there, add
-// the buyer to the private list, and build the blast. No
-// messaging system is invented: the app never sends email itself.
+// a buyer pre-focused. Slice 145 removed the old link to `/`,
+// which was a dead end with manual re-type instructions: the card
+// now says plainly to open Cash Buyers from the dashboard, add
+// the buyer to the private list, and build the blast. No route
+// was invented, and no messaging system is invented: the app
+// never sends email itself.
 //
 // No OpenCorporates company check is shown here: the live check
 // on Nov 17, 2026 returned HTTP 401 (API token required — the
@@ -33,19 +35,35 @@
 // search (lib/saved-searches.ts, table buyer_saved_searches) and
 // apply or delete it later. Matching deals are shown in the app
 // only — no email alerts (no email provider is connected).
+//
+// Slice 142 — acquisition-team contact (hedge funds only).
+// A card shows an acquisition-team contact ONLY when the box's
+// buyer_type is 'hedge_fund' AND acquisition_contact_opt_in is
+// true (migration 20261128140000 adds the flag, NOT NULL DEFAULT
+// false, plus the SECURITY DEFINER reveal RPC
+// get_hedge_fund_acquisition_contact — the opt-in IS the
+// consent, so any signed-in visitor may read the contact the
+// fund chose to show). The contact comes from the box owner's
+// own profiles row (contact_name / email / contact_phone) —
+// never a guessed address, never a placeholder. Both columns
+// are read defensively (same pattern as lib/buy-box.ts): before
+// the migration is applied the select retries without them and
+// the flag reads as false, so no contact can ever show.
 
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
 import { supabase, supabaseConfigured } from '../../lib/supabase';
 import StateCountyFilter from '../../components/StateCountyFilter';
-import { loadMySavedSearches, saveSavedSearch, deleteSavedSearch, savedSearchLabel, type BuyerSavedSearch } from '../../lib/saved-searches';
+import { normalizeBuyerType, BUYER_TYPES, buyerTypeLabel } from '../../lib/buyer-types';
+import { loadMySavedSearches, saveSavedSearch, deleteSavedSearch, updateSavedSearch, savedSearchLabel, type BuyerSavedSearch } from '../../lib/saved-searches';
 import { loadVerifiedPofByUserIds } from '../../lib/proof-of-funds';
 import BuyerPofStatus from '../../components/BuyerPofStatus';
 
 const PROPERTY_TYPES = ['Single Family', 'Multi-Family', 'Condo / Townhouse', 'Land', 'Mobile Home', 'Commercial'];
 
 interface PublishedBox {
+  id?: string;
   user_id: string;
   markets: string[];
   states: string[];
@@ -60,6 +78,22 @@ interface PublishedBox {
   condition_preferences: string[];
   strategy_preferences: string[];
   closing_timeline: string | null;
+  // Slice 142 — buyer type ('cash_buyer' | 'investor' |
+  // 'hedge_fund' | 'landlord' | 'builder'; null pre-migration)
+  // and the acquisition-team contact opt-in (false
+  // pre-migration). A card shows an acquisition-team contact
+  // ONLY when buyer_type is 'hedge_fund' AND this is true.
+  buyer_type?: string | null;
+  acquisition_contact_opt_in?: boolean;
+}
+
+// Slice 142 — an acquisition-team contact, from the box owner's
+// own profiles row. Shown only for a gated hedge-fund card (see
+// the render below); a row with no real fields shows nothing.
+interface AcquisitionContact {
+  contact_name: string;
+  contact_email: string;
+  contact_phone: string;
 }
 
 interface PublicName {
@@ -76,6 +110,11 @@ export default function BuyersDirectory() {
   const [boxes, setBoxes] = useState<PublishedBox[]>([]);
   const [names, setNames] = useState<Record<string, PublicName>>({});
   const [verifiedPof, setVerifiedPof] = useState<Record<string, string | null>>({});
+  // Slice 142 — acquisition-team contacts by box owner id, loaded
+  // only for gated hedge-fund cards (type 'hedge_fund' + opt-in).
+  // Empty means no contact is shown for that card — never a
+  // placeholder.
+  const [contacts, setContacts] = useState<Record<string, AcquisitionContact>>({});
   const [signedIn, setSignedIn] = useState(false);
   const [userId, setUserId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -83,6 +122,10 @@ export default function BuyersDirectory() {
   const [marketFilter, setMarketFilter] = useState('');
   const [stateFilter, setStateFilter] = useState('');
   const [typeFilter, setTypeFilter] = useState('');
+  // Slice 142 — buyer type filter (the real
+  // wholesaler_buy_boxes.buyer_type column value, not the
+  // property-type filter above — that one filters property_types).
+  const [buyerTypeFilter, setBuyerTypeFilter] = useState('');
   // Slice 133 — price RANGE (min/max) instead of a single deal
   // price, so the filters match what a saved search stores.
   const [minPriceFilter, setMinPriceFilter] = useState('');
@@ -113,13 +156,40 @@ export default function BuyersDirectory() {
             .then((rows) => { if (on) setSavedSearches(rows); })
             .catch(() => { /* Saved searches stay empty rather than faked. */ });
         }
+        // Slice 142 — buyer_type + acquisition_contact_opt_in are
+        // read defensively (same pattern as lib/buy-box.ts):
+        // before migration 20261128140000 is applied this select
+        // errors on the missing columns, so retry without them
+        // and treat the flag as false — no contact can show
+        // pre-migration.
+        const BOX_SELECT =
+          'id, user_id, markets, states, zip_codes, property_types, min_price, max_price, rehab_tolerance, max_arv_pct, min_profit, condition_preferences, strategy_preferences, closing_timeline, buyer_type, acquisition_contact_opt_in';
+        const BOX_SELECT_FALLBACK = BOX_SELECT.replace(', buyer_type', '').replace(', acquisition_contact_opt_in', '');
+        let rows: PublishedBox[];
         const { data, error } = await supabase
           .from('wholesaler_buy_boxes')
-          .select('user_id, markets, states, zip_codes, property_types, min_price, max_price, rehab_tolerance, max_arv_pct, min_profit, condition_preferences, strategy_preferences, closing_timeline')
+          .select(BOX_SELECT)
           .eq('published', true)
           .order('updated_at', { ascending: false });
-        if (error) throw new Error(error.message || 'Could not load published buy boxes.');
-        const rows = (data || []) as PublishedBox[];
+        if (error) {
+          if (/buyer_type|acquisition_contact_opt_in/.test(error.message || '')) {
+            const fallback = await supabase
+              .from('wholesaler_buy_boxes')
+              .select(BOX_SELECT_FALLBACK)
+              .eq('published', true)
+              .order('updated_at', { ascending: false });
+            if (fallback.error) throw new Error(fallback.error.message || 'Could not load published buy boxes.');
+            rows = ((fallback.data || []) as unknown as PublishedBox[]).map((b) => ({
+              ...b,
+              buyer_type: null,
+              acquisition_contact_opt_in: false,
+            }));
+          } else {
+            throw new Error(error.message || 'Could not load published buy boxes.');
+          }
+        } else {
+          rows = (data || []) as PublishedBox[];
+        }
         if (on) setBoxes(rows);
         const ids = [...new Set(rows.map((r) => r.user_id))];
         if (ids.length > 0) {
@@ -143,6 +213,52 @@ export default function BuyersDirectory() {
           } catch {
             if (on) setVerifiedPof({});
           }
+          // Slice 142 — acquisition-team contacts, fetched ONLY
+          // for boxes that pass the gate (type 'hedge_fund' AND
+          // opt-in true), via the SECURITY DEFINER RPC
+          // get_hedge_fund_acquisition_contact (migration
+          // 20261128140000): the opt-in is the consent, so the
+          // RPC returns the owner's profiles contact
+          // (contact_name / email / contact_phone) to any
+          // signed-in caller — a plain profiles read could not,
+          // because profiles contact is owner-only RLS. A failed
+          // or empty RPC call shows nothing, never a guessed
+          // address. Pre-migration the flag reads false, so no
+          // RPC call happens at all.
+          const gatedBoxes = rows.filter(
+            (r) => normalizeBuyerType(r.buyer_type) === 'hedge_fund' && r.acquisition_contact_opt_in === true && typeof r.id === 'string',
+          );
+          if (gatedBoxes.length > 0) {
+            try {
+              const results = await Promise.all(
+                gatedBoxes.map(async (b) => {
+                  const { data } = await supabase.rpc('get_hedge_fund_acquisition_contact', {
+                    p_buy_box_id: b.id as string,
+                  });
+                  const row = (data as Record<string, unknown>[] | null)?.[0];
+                  return {
+                    userId: b.user_id,
+                    contact: row
+                      ? {
+                          contact_name: typeof row.contact_name === 'string' ? row.contact_name : '',
+                          contact_email: typeof row.contact_email === 'string' ? row.contact_email : '',
+                          contact_phone: typeof row.contact_phone === 'string' ? row.contact_phone : '',
+                        }
+                      : null,
+                  };
+                }),
+              );
+              if (on) {
+                const map: Record<string, AcquisitionContact> = {};
+                results.forEach(({ userId, contact }) => {
+                  if (contact) map[userId] = contact;
+                });
+                setContacts(map);
+              }
+            } catch {
+              if (on) setContacts({});
+            }
+          }
         }
       } catch (e) {
         if (on) setLoadError(e instanceof Error ? e.message : 'Could not load published buy boxes.');
@@ -161,6 +277,9 @@ export default function BuyersDirectory() {
       if (marketFilter && !(b.markets || []).includes(marketFilter)) return false;
       if (stateFilter && !(b.states || []).includes(stateFilter)) return false;
       if (typeFilter && !(b.property_types || []).includes(typeFilter)) return false;
+      // Slice 142 — buyer type filter on the real column value; a
+      // box with no type set never matches a picked type.
+      if (buyerTypeFilter && b.buyer_type !== buyerTypeFilter) return false;
       // Slice 133 — price RANGE overlap: a buyer shows when their
       // range overlaps the searched range. A missing bound on
       // either side means no constraint there.
@@ -168,7 +287,7 @@ export default function BuyersDirectory() {
       if (max != null && !Number.isNaN(max) && b.min_price != null && b.min_price > max) return false;
       return true;
     });
-  }, [boxes, marketFilter, stateFilter, typeFilter, minPriceFilter, maxPriceFilter]);
+  }, [boxes, marketFilter, stateFilter, typeFilter, buyerTypeFilter, minPriceFilter, maxPriceFilter]);
 
   function numOrNull(v: string): number | null {
     if (v.trim() === '') return null;
@@ -219,6 +338,26 @@ export default function BuyersDirectory() {
     }
   }
 
+  // Slice 145 — overwrite a saved search with the filters on
+  // screen (owner-only update by id; the row is selected back).
+  async function updateSearch(s: BuyerSavedSearch) {
+    if (!userId || !s.id) return;
+    try {
+      const row = await updateSavedSearch(userId, s.id, {
+        name: s.name || '',
+        states: stateFilter ? [stateFilter] : [],
+        markets: marketFilter ? [marketFilter] : [],
+        property_types: typeFilter ? [typeFilter] : [],
+        min_price: numOrNull(minPriceFilter),
+        max_price: numOrNull(maxPriceFilter),
+      });
+      setSavedSearches((prev) => prev.map((x) => (x.id === s.id ? row : x)));
+      setSaveBanner(`Updated saved search: ${row.name || savedSearchLabel(row)}.`);
+    } catch (e) {
+      setSaveBanner(e instanceof Error ? e.message : 'Could not update that search.');
+    }
+  }
+
   const wrap: React.CSSProperties = { maxWidth: 900, margin: '0 auto' };
 
   return (
@@ -229,7 +368,9 @@ export default function BuyersDirectory() {
         <p style={{ fontSize: 14.5, lineHeight: 1.65 }}>
           Cash buyers who chose to publish what they buy: their markets, property types, and price
           range. Contact details are never shown here — they stay private until the buyer chooses
-          to share them. These are real buy boxes saved in WholesalingOS, nothing copied from
+          to share them. The one exception: a hedge fund&apos;s published buy box shows its
+          acquisition-team contact, and only when that buyer opted in to showing it. These are
+          real buy boxes saved in WholesalingOS, nothing copied from
           anywhere else, and no buyer is listed until they publish.
         </p>
         <p style={{ fontSize: 13.5 }}>
@@ -271,6 +412,17 @@ export default function BuyersDirectory() {
               {PROPERTY_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
             </select>
           </label>
+          {/* Slice 142 — buyer type filter: the five buyer types,
+              matched on the real wholesaler_buy_boxes.buyer_type
+              column value. The Property type filter above is a
+              different field (property_types) and is untouched. */}
+          <label style={{ fontSize: 13 }}>
+            Buyer type{' '}
+            <select value={buyerTypeFilter} onChange={(e) => setBuyerTypeFilter(e.target.value)}>
+              <option value="">All buyer types</option>
+              {BUYER_TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
+            </select>
+          </label>
           <label style={{ fontSize: 13 }}>
             Min price — show buyers whose range reaches it{' '}
             <input value={minPriceFilter} onChange={(e) => setMinPriceFilter(e.target.value)} placeholder="e.g. 100000" inputMode="decimal" style={{ width: 130 }} />
@@ -303,7 +455,7 @@ export default function BuyersDirectory() {
                 {savingSearch ? 'Saving…' : 'Save this search'}
               </button>
               <span style={{ fontSize: 12, color: '#94a3b8' }}>
-                Saves the filters above — state, market, type, and price range.
+                Saves the filters above — state, market, property type, and price range (not buyer type).
               </span>
             </div>
             {saveBanner && <p style={{ fontSize: 13, color: '#fcd34d', margin: '8px 0 0' }}>{saveBanner}</p>}
@@ -316,6 +468,9 @@ export default function BuyersDirectory() {
                     <span style={{ flex: 1, minWidth: 200 }}>{s.name || savedSearchLabel(s)}</span>
                     <button type="button" onClick={() => applySearch(s)} style={{ padding: '6px 12px', borderRadius: 6, border: 'none', background: '#0f172a', color: '#7dd3fc', cursor: 'pointer', fontSize: 13, borderColor: '#334155' }}>
                       Apply
+                    </button>
+                    <button type="button" onClick={() => updateSearch(s)} title="Overwrite this saved search with the filters above" style={{ padding: '6px 12px', borderRadius: 6, border: '1px solid #334155', background: 'transparent', color: '#e2e8f0', cursor: 'pointer', fontSize: 13 }}>
+                      Update to current filters
                     </button>
                     <button type="button" onClick={() => removeSearch(s)} style={{ padding: '6px 12px', borderRadius: 6, border: '1px solid #334155', background: 'transparent', color: '#f87171', cursor: 'pointer', fontSize: 13 }}>
                       Delete
@@ -355,10 +510,40 @@ export default function BuyersDirectory() {
             const n = names[b.user_id];
             const displayName = n?.display_name?.trim() || 'A cash buyer';
             const company = n?.company_name?.trim() || '';
+            // Slice 142 — the acquisition-team contact gate, in
+            // full: the box's type must be 'hedge_fund' AND the
+            // owner must have opted in AND a real contact must
+            // have come back from profiles. Anything else shows
+            // no contact at all — no guessed address, no
+            // placeholder.
+            const acq = contacts[b.user_id];
+            const showAcqContact =
+              normalizeBuyerType(b.buyer_type) === 'hedge_fund' &&
+              b.acquisition_contact_opt_in === true &&
+              !!acq &&
+              !!(acq.contact_name.trim() || acq.contact_email.trim() || acq.contact_phone.trim());
             return (
               <article key={b.user_id} style={{ background: '#16213a', border: '1px solid rgba(148,163,184,0.28)', borderRadius: 12, padding: '16px 18px' }}>
                 <h2 style={{ fontSize: 17, margin: '0 0 4px' }}>{displayName}</h2>
                 {company && <p style={{ fontSize: 13.5, color: '#cbd5e1', margin: '0 0 8px' }}>{company}</p>}
+                {/* Slice 142 — buyer-type badge from the box's real
+                    buyer_type value; nothing renders when unset —
+                    never a guessed type. */}
+                {buyerTypeLabel(b.buyer_type) && (
+                  <span style={{ display: 'inline-block', background: '#064e3b', border: '1px solid #059669', color: '#6ee7b7', borderRadius: 999, padding: '2px 10px', fontSize: 12, fontWeight: 700, marginBottom: 8 }}>{buyerTypeLabel(b.buyer_type)}</span>
+                )}
+                {/* Slice 142 — acquisition-team contact, hedge
+                    funds only, opt-in only (see the gate above).
+                    The fields shown are the owner's own profiles
+                    contact fields; empty fields are skipped. */}
+                {showAcqContact && acq && (
+                  <p style={{ fontSize: 13.5, lineHeight: 1.6, margin: '0 0 8px' }}>
+                    Acquisition team contact:
+                    {acq.contact_name.trim() ? <><br />{acq.contact_name.trim()}</> : null}
+                    {acq.contact_email.trim() ? <><br />{acq.contact_email.trim()}</> : null}
+                    {acq.contact_phone.trim() ? <><br />{acq.contact_phone.trim()}</> : null}
+                  </p>
+                )}
                 {/* Slice 133 — "POF verified — <date>" only when the
                     operator actually verified this buyer; nothing
                     otherwise. */}
@@ -387,15 +572,11 @@ export default function BuyersDirectory() {
                   Rehab tolerance: {b.rehab_tolerance || 'no preference'}
                 </p>
                 {signedIn ? (
-                  <>
-                    <a href="/" style={{ display: 'inline-block', background: '#059669', color: '#fff', fontWeight: 700, padding: '9px 16px', borderRadius: 8, textDecoration: 'none', fontSize: 13.5 }}>
-                      Send this buyer a deal
-                    </a>
-                    <p style={{ fontSize: 12, color: '#94a3b8', margin: '6px 0 0' }}>
-                      Opens your dashboard — choose Cash Buyers there, add the buyer to your
-                      private list, and build the blast. The app never sends email itself.
-                    </p>
-                  </>
+                  <p style={{ fontSize: 13.5, margin: 0 }}>
+                    To send this buyer a deal, open <strong>Cash Buyers</strong> from your dashboard,
+                    add the buyer to your private list, and build the blast there. The app never sends
+                    email itself.
+                  </p>
                 ) : (
                   <p style={{ fontSize: 13.5, margin: 0 }}>
                     <a href="/#signin" style={{ color: '#7dd3fc' }}>Sign in to send this buyer a deal.</a>

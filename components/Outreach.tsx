@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { SCRIPT_TEMPLATES, mergeTemplate } from '../lib/scripts-data';
+import { SCRIPT_TEMPLATES, mergeTemplate, stripUnfilledMergeFields } from '../lib/scripts-data';
 import {
   loadMyLeads,
   logCall,
@@ -48,13 +48,18 @@ export default function Outreach({ userId }: { userId: string | null }) {
 
   const lead = leads.find((l) => l.id === leadId) || null;
   const tpl = SCRIPT_TEMPLATES.find((s) => s.key === tplKey) || SCRIPT_TEMPLATES[0];
-  const merged = mergeTemplate(tpl.body, {
+  // Slice 145 — strip merge fields that were never filled in
+  // ({you} / {name} / {address} / {city} / {biz}) before the
+  // script is previewed, copied, or sent — the same job the
+  // probate modals' cleanPlaceholders does for their own
+  // templates.
+  const merged = stripUnfilledMergeFields(mergeTemplate(tpl.body, {
     name: lead?.owner_name || '{name}',
     you: you || '{you}',
     biz: biz || '{biz}',
     city: lead?.city || '{city}',
     address: lead?.property_address || '{address}',
-  });
+  }));
 
   const refreshQueue = () => { if (userId) loadFollowUpQueue(userId).then(setQueue).catch(() => {}); };
   useEffect(() => {
@@ -89,7 +94,21 @@ export default function Outreach({ userId }: { userId: string | null }) {
         <input placeholder="Your business ({biz})" value={biz} onChange={(e) => setBiz(e.target.value)} />
       </div>
       <p style={{ fontSize: 13, background: '#0f172a', padding: 12, borderRadius: 10, whiteSpace: 'pre-wrap' }}>{merged}</p>
-      <button onClick={async () => { try { await navigator.clipboard.writeText(merged); setCopied(true); } catch { setCopied(false); } }}>
+      {/* Slice 145 — "Copy script" used to bypass the blocklist
+          gate the composer below enforces: with a lead picked,
+          copying the filled-in script copies a message for a
+          real contact without the check. It now routes through
+          the same gate — run the blocklist check first. With
+          no lead picked there is no contact involved, so the
+          bare template still copies. */}
+      <button onClick={async () => {
+        if (lead && checkState !== 'clear') {
+          setMsg('Run the blocklist check in the composer below first — copying a filled-in script for this lead skips the same gate. Pick "Check blocklist & prepare" and copy from there once it is clear.');
+          setCopied(false);
+          return;
+        }
+        try { await navigator.clipboard.writeText(merged); setCopied(true); setMsg(''); } catch { setCopied(false); }
+      }}>
         Copy script
       </button>
       {copied ? ' Copied.' : ''}

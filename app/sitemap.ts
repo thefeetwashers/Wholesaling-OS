@@ -13,11 +13,11 @@ const BASE = 'https://wholesalingos.thefeetwashers.com';
 
 export default function sitemap(): MetadataRoute.Sitemap {
   return [
-    { url: `${BASE}/`, lastModified: new Date('2026-11-08'), changeFrequency: 'weekly', priority: 1 },
+    { url: `${BASE}/`, lastModified: new Date('2026-11-29'), changeFrequency: 'weekly', priority: 1 },
     { url: `${BASE}/verify`, lastModified: new Date('2026-11-08'), changeFrequency: 'monthly', priority: 0.7 },
-    { url: `${BASE}/ledger`, lastModified: new Date('2026-11-08'), changeFrequency: 'weekly', priority: 0.7 },
-    { url: `${BASE}/charter`, lastModified: new Date('2026-11-08'), changeFrequency: 'monthly', priority: 0.7 },
-    { url: `${BASE}/audit`, lastModified: new Date('2026-11-08'), changeFrequency: 'monthly', priority: 0.8 },
+    { url: `${BASE}/ledger`, lastModified: new Date('2026-11-29'), changeFrequency: 'weekly', priority: 0.7 },
+    { url: `${BASE}/charter`, lastModified: new Date('2026-11-29'), changeFrequency: 'monthly', priority: 0.7 },
+    { url: `${BASE}/audit`, lastModified: new Date('2026-11-29'), changeFrequency: 'monthly', priority: 0.8 },
     { url: `${BASE}/learn`, lastModified: new Date('2026-11-08'), changeFrequency: 'weekly', priority: 0.8 },
     ...LESSONS.map((l) => ({
       url: `${BASE}/learn/${l.slug}`,
@@ -30,8 +30,8 @@ export default function sitemap(): MetadataRoute.Sitemap {
     // pages (/deals/<id>) are NOT enumerated, for the same reason
     // /sell/<slug> pages are not: the sitemap is generated at
     // build time and an id list would go stale.
-    { url: `${BASE}/deals`, lastModified: new Date('2026-11-17'), changeFrequency: 'weekly', priority: 0.8 },
-    { url: `${BASE}/buyers`, lastModified: new Date('2026-11-17'), changeFrequency: 'weekly', priority: 0.8 },
+    { url: `${BASE}/deals`, lastModified: new Date('2026-11-29'), changeFrequency: 'weekly', priority: 0.8 },
+    { url: `${BASE}/buyers`, lastModified: new Date('2026-11-29'), changeFrequency: 'weekly', priority: 0.8 },
     // Slice 135 — new public routes. /agents and /parcel-enricher
     // are built by sibling builders in the same slice; the routes
     // are listed here so the sitemap lands with the slice.
@@ -42,11 +42,11 @@ export default function sitemap(): MetadataRoute.Sitemap {
     // Slice 132 — public routes that shipped with the marketplace but
     // were never added to the sitemap. /vip is signed-in only, but it
     // is a real public route, so it is listed, not hidden.
-    { url: `${BASE}/join`, lastModified: new Date('2026-11-17'), changeFrequency: 'weekly', priority: 0.8 },
+    { url: `${BASE}/join`, lastModified: new Date('2026-11-29'), changeFrequency: 'weekly', priority: 0.8 },
     { url: `${BASE}/managed-dispo`, lastModified: new Date('2026-11-17'), changeFrequency: 'monthly', priority: 0.6 },
-    { url: `${BASE}/vip`, lastModified: new Date('2026-11-17'), changeFrequency: 'monthly', priority: 0.6 },
+    { url: `${BASE}/vip`, lastModified: new Date('2026-11-29'), changeFrequency: 'monthly', priority: 0.6 },
     // Slice 136 — the public roadmap page.
-    { url: `${BASE}/roadmap`, lastModified: new Date('2026-11-17'), changeFrequency: 'monthly', priority: 0.6 },
+    { url: `${BASE}/roadmap`, lastModified: new Date('2026-11-29'), changeFrequency: 'monthly', priority: 0.6 },
     { url: `${BASE}/privacy`, lastModified: new Date('2026-10-31'), changeFrequency: 'yearly', priority: 0.4 },
     { url: `${BASE}/terms`, lastModified: new Date('2026-10-31'), changeFrequency: 'yearly', priority: 0.4 },
   ];

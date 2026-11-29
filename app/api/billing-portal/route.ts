@@ -44,7 +44,12 @@ async function verifyUserId(req: Request): Promise<string | null> {
   } catch { return null; }
 }
 
-export async function GET() {
+export async function GET(req: Request) {
+  // Slice 145 (audit minor) — the config-presence check is
+  // authenticated too: an unsigned caller learns nothing about
+  // whether Stripe is configured on the server.
+  const userId = await verifyUserId(req);
+  if (!userId) return Response.json({ error: 'Sign in required.' }, { status: 401 });
   return Response.json({ configured: !!process.env.STRIPE_SECRET_KEY });
 }
 
@@ -61,14 +66,27 @@ export async function POST(req: Request) {
   const { data, error } = await svc.from('profiles').select('stripe_customer_id').eq('id', userId).single();
   if (error) return Response.json({ error: 'Your account record could not be read.' }, { status: 500 });
 
-  // Slice 141 (audit #8) — founder-exempt refusal, BEFORE any
+  // Slice 145 (audit minor) — founder-exempt refusal, BEFORE any
   // Stripe call, matching the stripe-billing Edge Function's
-  // create_checkout refusal wording. The flag lives on
-  // saas_subscriptions; when that table/column does not exist
-  // yet (migration not applied) there is no exemption to
-  // enforce, so a read error lets the request continue — the
-  // portal still requires a real Stripe customer below.
-  const { data: sub } = await svc.from('saas_subscriptions').select('is_founder_exempt').eq('user_id', userId).maybeSingle();
+  // create_checkout refusal wording. FAIL CLOSED, like the
+  // webhook: if the exemption cannot be established — the read
+  // errors, or no subscription row exists for this account — the
+  // portal is refused rather than opened on an assumption. The
+  // flag lives on saas_subscriptions; the portal still requires
+  // a Stripe customer record, which only the checkout webhook
+  // writes after a real subscription starts — no customer record,
+  // no portal, and the route says so instead of inventing one.
+  const { data: sub, error: subError } = await svc.from('saas_subscriptions').select('is_founder_exempt').eq('user_id', userId).maybeSingle();
+  if (subError) {
+    return Response.json({
+      error: 'Your billing exemption could not be established — the billing page was not opened. Try again, and if it keeps happening ask the operator.',
+    }, { status: 500 });
+  }
+  if (!sub) {
+    return Response.json({
+      error: 'No subscription record was found for your account, so your billing exemption cannot be established — the billing page was not opened.',
+    }, { status: 403 });
+  }
   if ((sub as { is_founder_exempt?: unknown } | null)?.is_founder_exempt === true) {
     return Response.json({
       error: 'This account is exempt from billing — no payment is required and no checkout will be created.',

@@ -60,7 +60,7 @@ const QUESTIONS: { q: string; test: string; answer: React.ReactNode }[] = [
   {
     q: '8. Can I take my data and leave?',
     test: 'The test: export your leads right now, during the trial, before you have paid anything. If leaving is hard, staying is not a choice.',
-    answer: <>Leads export to CSV from inside the office; a tax-season export assembles your closed deals and disbursements; a lapsed office is sealed — kept at least twelve months — and reopens exactly as you left it.</>,
+    answer: <>Leads export to CSV from inside the office; a tax-season export assembles your closed deals and disbursements; a lapsed office is sealed — kept, because there is no deletion mechanism (kept by inaction, not by a retention timer) — and reopens exactly as you left it.</>,
   },
   {
     q: '9. Are the reviews and ratings real?',

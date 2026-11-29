@@ -192,7 +192,7 @@ export const BOOTCAMP: BootcampDay[] = [
       {
         h: 'Contracts are tools, not legal advice',
         body: [
-          'The contract engine builds purchase agreements, assignments, and the title packet from your real deal, with signing inside the platform and an audit trail of typed-name signatures with timestamps. Every clause carries an attorney-review flag — contracts are tools, not legal advice.',
+          'The contract engine builds purchase agreements, assignments, and the title packet from your real deal. Sign by typed name inside your portal, with a timestamped record. Every clause carries an attorney-review flag — contracts are tools, not legal advice.',
           'The B–C assignment can only be signed after the seller’s A–B agreement is signed. The platform enforces that order, and the seller sees their price only — never your assignment fee.',
         ],
       },

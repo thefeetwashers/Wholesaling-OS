@@ -2,11 +2,22 @@
 // (subscriber feature, same auth pattern as
 // /api/property-lookup). Server-side only: the Florida Statewide
 // Cadastral roll is queried here, never from the browser. Same
-// guards: 30-second timeout, 10-minute cache, service errors
-// quoted verbatim. Returns at most 25 rows, ordered by sale
-// price descending: county (DOR code, translated to the roll
-// code +10) + SALE_YR1 >= minYear + SALE_PRC1 >= minPrice +
-// owner name LIKE LLC / INC / TRUST / LP.
+// guards: 30-second timeout, best-effort 10-minute in-memory
+// cache (per server instance — on serverless an instance may be
+// recycled, so a repeat lookup may re-query; never relied on for
+// correctness), service errors quoted verbatim. Returns at most
+// 25 rows, ordered by sale price descending: county (DOR code,
+// translated to the roll code +10) + SALE_YR1 >= minYear +
+// SALE_PRC1 >= minPrice + owner name LIKE LLC / INC / TRUST
+// (never TRUSTEE) / LP in any spelling (LP, L.P., L P, Limited
+// Partnership).
+//
+// Slice 145 (A23) — the UI defaults are narrow on purpose
+// (sale year 2024, minimum price $50,000 when the price box is
+// blank): the one recorded live attempt of this query timed out
+// on a broad LIKE scan, and no live run has yet proven the
+// narrowed parameters answer in time — do not call this feature
+// working until a live run (parent browser task) returns rows.
 //
 // RESEARCH ONLY — an LLC owning a property is NOT a buyer who
 // consented to be contacted. Nothing here writes to the buyers

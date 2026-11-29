@@ -19,13 +19,28 @@ export { appraiserUrlForCounty } from './floridaCountyPresets';
 //     rule: CLOSED Summary Administration cases are still
 //     callable). The default view shows OPEN only; CLOSED lives
 //     under "Archived (Closed)".
+//   * Case status is NEVER over-collapsed (Slice 145, audit A21):
+//     only an explicit open status (OPEN, ACTIVE) maps to OPEN;
+//     a CLOSED row ANYWHERE in the case's rows wins over OPEN;
+//     any other status (DISMISSED, REOPENED, PENDING, a clerk
+//     typo, blank) is imported flagged for review in notes_flags
+//     and reported back to the UI — never silently OPEN. The
+//     probate_leads CHECK allows only OPEN/CLOSED, so a
+//     needs-review case is stored OPEN (it stays in the working
+//     tabs, not buried in Archived) WITH the visible flag; a real
+//     NEEDS_REVIEW status would need a migration widening the
+//     CHECK — see the note on ProbateParseResult.
 //   * is_pro_se is a GENERATED column in the database (NOT
 //     has_attorney) — it is NEVER in an insert/upsert payload.
 //   * Re-uploads MERGE, they never overwrite: saved decision-
 //     maker contact fields survive when the new file has nulls
 //     for them, and saved decision-makers the new file omits are
 //     kept (this batch is a SUBSET of an earlier 57-case export,
-//     so a later import can list fewer names for a case).
+//     so a later import can list fewer names for a case). Saved
+//     attorney names are kept the same union way (Slice 145,
+//     audit A20): a re-import only ADDS attorney names, never
+//     removes one, and a file with no attorney rows keeps the
+//     saved list.
 
 export type DecisionMakerRole = 'PETITIONER' | 'PERSONAL REPRESENTATIVE' | 'TRUSTEE';
 
@@ -93,6 +108,32 @@ export interface ProbateLead {
 
 export interface ProbateParsedLead extends ProbateLead {
   rawDecedentName: string | null;
+  /** Slice 145 (A21) — true when the docket status was NOT an
+      explicit OPEN or CLOSED value (DISMISSED, REOPENED, PENDING,
+      a clerk typo, blank). Parser-only; not a stored column. The
+      case is stored OPEN with a STATUS NEEDS REVIEW flag in
+      notes_flags — see OPEN_CASE_STATUSES below. */
+  statusNeedsReview: boolean;
+  /** Every distinct raw status value seen on the case's rows,
+      uppercased, in first-seen order. Parser-only. */
+  rawCaseStatuses: string[];
+}
+
+// Slice 145 (A21) — the only docket statuses that map to OPEN.
+// Everything else is either CLOSED (see isClosedCaseStatus) or
+// needs review. PENDING, DISMISSED and REOPENED are deliberately
+// NOT here: a pending case may not be open, a dismissed case is
+// not an open case, and a reopened case needs a human to confirm
+// its posture — none of them may silently become OPEN.
+export const OPEN_CASE_STATUSES = new Set<string>(['OPEN', 'ACTIVE']);
+
+// A row counts as CLOSED when its normalized status is exactly
+// CLOSED, or CLOSED followed by a separator and detail
+// ("CLOSED - DISMISSED", "CLOSED/DISMISSED"). A CLOSED row
+// ANYWHERE in a case's rows wins over OPEN rows for the case.
+export function isClosedCaseStatus(normalizedStatus: string): boolean {
+  const s = (normalizedStatus || '').trim().toUpperCase();
+  return s === 'CLOSED' || s.startsWith('CLOSED ') || s.startsWith('CLOSED-') || s.startsWith('CLOSED/');
 }
 
 export const PASLC_SEARCH_URL = 'https://paslc.gov';
@@ -256,6 +297,12 @@ export interface ProbateParseResult {
   closedCases: number;
   proSeCases: number;
   casesWithoutDecisionMaker: number;
+  /** Slice 145 (A21) — cases whose docket status was not an
+      explicit OPEN or CLOSED value. Stored OPEN with a STATUS
+      NEEDS REVIEW flag in notes_flags; the UI lists them so the
+      wholesaler checks the clerk's record before outreach. */
+  needsReviewCases: number;
+  statusNeedsReview: { caseNumber: string; rawStatuses: string[] }[];
   error?: string;
   /** Slice 129 — the header the parser actually mapped, so the
       importer can say which columns it read (Broward's "Party
@@ -271,6 +318,15 @@ export interface ProbateParseResult {
 function buildNotesFlags(lead: ProbateParsedLead): string {
   const flags: string[] = [];
   if (!lead.has_attorney) flags.push('Pro Se - No attorney listed');
+  // Slice 145 (A21) — the quarantine flag. It is rebuilt from
+  // the file on every import (notes_flags is parser-derived, not
+  // user-edited — user_notes is separate), so it drops the moment
+  // a later file states OPEN or CLOSED for the case, and it
+  // survives as long as the docket keeps the unclear status.
+  if (lead.statusNeedsReview) {
+    const raw = (lead.rawCaseStatuses || []).join(', ') || '(blank)';
+    flags.push(`STATUS NEEDS REVIEW — docket status ${raw} is not OPEN or CLOSED; verify on the clerk's record before outreach`);
+  }
   for (const c of lead.creditor_claims) {
     const upper = c.toUpperCase();
     if (upper.includes('HOSPITAL') || upper.includes('HCA')) flags.push(`Hospital Claim: ${c}`);
@@ -293,6 +349,7 @@ export function parseProbateCsv(text: string, county: string = DEFAULT_PROBATE_C
   const empty: ProbateParseResult = {
     leads: [], totalCases: 0, openCases: 0, closedCases: 0,
     proSeCases: 0, casesWithoutDecisionMaker: 0,
+    needsReviewCases: 0, statusNeedsReview: [],
   };
   if (!text || !text.trim()) return { ...empty, error: 'Nothing to parse — the file or pasted text is empty.' };
   // Delimiter detection: more tabs than commas in the header line
@@ -308,8 +365,11 @@ export function parseProbateCsv(text: string, county: string = DEFAULT_PROBATE_C
     return { ...empty, error: 'Header not recognized — expected columns "Name", "PartyType", "Case Number", "Status" (Citation Number and Booking Number are optional).' };
   }
 
-  // Group rows by Case Number, keeping first-seen order.
-  const byCase = new Map<string, { status: string; rows: { name: string; type: string }[] }>();
+  // Group rows by Case Number, keeping first-seen order — and
+  // keeping EVERY row's status, not just the first row's (Slice
+  // 145, A21: the old code set the group's status from the first
+  // row only, so a later CLOSED row never took effect).
+  const byCase = new Map<string, { statuses: string[]; rows: { name: string; type: string }[] }>();
   for (const r of rows.slice(1)) {
     const caseNumber = (r[caseNumberIdx] || '').trim();
     if (!caseNumber) continue;
@@ -321,7 +381,10 @@ export function parseProbateCsv(text: string, county: string = DEFAULT_PROBATE_C
     const status = (r[statusIdx] || '').trim().toUpperCase();
     if (!name && !type) continue;
     let group = byCase.get(caseNumber);
-    if (!group) { group = { status: status || 'OPEN', rows: [] }; byCase.set(caseNumber, group); }
+    if (!group) { group = { statuses: [], rows: [] }; byCase.set(caseNumber, group); }
+    // A blank status is recorded as '' (unknown), never defaulted
+    // to OPEN here — an empty status is not an explicit open one.
+    if (!group.statuses.includes(status)) group.statuses.push(status);
     group.rows.push({ name, type });
   }
 
@@ -332,7 +395,19 @@ export function parseProbateCsv(text: string, county: string = DEFAULT_PROBATE_C
   // Map with for...of fails that build. forEach is a method call
   // and works at any target.
   byCase.forEach((group, caseNumber) => {
-    const caseStatus: 'OPEN' | 'CLOSED' = group.status === 'CLOSED' ? 'CLOSED' : 'OPEN';
+    // Slice 145 (A21) — status from ALL rows, never first-row-
+    // wins, never over-collapsed. A CLOSED row anywhere wins;
+    // otherwise only an explicit open status (OPEN, ACTIVE) on
+    // EVERY row maps to OPEN; anything else (DISMISSED, REOPENED,
+    // PENDING, a clerk typo, blank) is stored OPEN — the column
+    // CHECK allows only OPEN/CLOSED — WITH a STATUS NEEDS REVIEW
+    // flag in notes_flags and a review entry in the result, so it
+    // is visible in the UI and never silently OPEN.
+    const rawStatuses = group.statuses;
+    const anyClosed = rawStatuses.some((s) => isClosedCaseStatus(s));
+    const allOpen = rawStatuses.length > 0 && rawStatuses.every((s) => OPEN_CASE_STATUSES.has(s));
+    const statusNeedsReview = !anyClosed && !allOpen;
+    const caseStatus: 'OPEN' | 'CLOSED' = anyClosed ? 'CLOSED' : 'OPEN';
     const decedentRows = group.rows.filter((r) => r.type === 'DECEDENT' && r.name);
     const rawDecedentName = decedentRows.length > 0 ? decedentRows[0].name : null;
     const decedentName = rawDecedentName ? cleanPersonName(rawDecedentName) : null;
@@ -402,6 +477,8 @@ export function parseProbateCsv(text: string, county: string = DEFAULT_PROBATE_C
       paslc_search_url: appraiserUrlForCounty(county),
       outreach_status: 'New',
       rawDecedentName,
+      statusNeedsReview,
+      rawCaseStatuses: rawStatuses,
     };
     lead.notes_flags = buildNotesFlags(lead);
     leads.push(lead);
@@ -414,6 +491,10 @@ export function parseProbateCsv(text: string, county: string = DEFAULT_PROBATE_C
     closedCases: leads.filter((l) => l.case_status === 'CLOSED').length,
     proSeCases: leads.filter((l) => !l.has_attorney).length,
     casesWithoutDecisionMaker: leads.filter((l) => l.decision_makers.length === 0).length,
+    needsReviewCases: leads.filter((l) => l.statusNeedsReview).length,
+    statusNeedsReview: leads
+      .filter((l) => l.statusNeedsReview)
+      .map((l) => ({ caseNumber: l.case_number, rawStatuses: l.rawCaseStatuses })),
     detectedColumns: detected,
   };
 }
@@ -421,14 +502,28 @@ export function parseProbateCsv(text: string, county: string = DEFAULT_PROBATE_C
 // Merge an incoming parsed lead into a saved row on re-upload.
 // Saved contact fields win over incoming nulls; saved
 // decision-makers the new file omits are KEPT (union by name +
-// role); only new names are appended. property_address and
-// outreach_status keep the saved values. is_pro_se is generated
-// in the database and is never in the payload.
+// role); only new names are appended. Saved attorney names are
+// kept the SAME union way (Slice 145, A20): the merge only ADDS
+// attorney names, never removes one, and when the incoming file
+// lists no attorneys the saved list is kept whole — so a subset
+// re-import can no longer flip a Pro Se lead or silently drop a
+// known attorney. property_address and outreach_status keep the
+// saved values. is_pro_se is generated in the database and is
+// never in the payload.
 export function mergeProbateLead(
   existing: ProbateLead,
   incoming: ProbateParsedLead,
 ): { row: Record<string, unknown>; attorneyRetained: boolean } {
   const attorneyRetained = !existing.has_attorney && incoming.has_attorney;
+  const mergedAttorneys: string[] = [...(existing.attorney_names || [])];
+  const attIndex = new Set(mergedAttorneys.map((a) => a.toUpperCase()));
+  for (const name of incoming.attorney_names || []) {
+    const key = name.toUpperCase();
+    if (name && !attIndex.has(key)) {
+      mergedAttorneys.push(name);
+      attIndex.add(key);
+    }
+  }
   const mergedDms: DecisionMaker[] = (existing.decision_makers || []).map((d) => ({ ...d }));
   const dmIndex = new Map<string, number>();
   mergedDms.forEach((d, i) => dmIndex.set(`${d.name.toUpperCase()}|${d.role}`, i));
@@ -450,8 +545,11 @@ export function mergeProbateLead(
     decedent_name: incoming.decedent_name,
     decedent_aliases: incoming.decedent_aliases,
     decision_makers: mergedDms,
-    has_attorney: incoming.has_attorney,
-    attorney_names: incoming.attorney_names,
+    // Slice 145 (A20) — the union above, not the incoming list:
+    // only add, never remove. has_attorney follows the merged
+    // list, so it can never flip true->false on a re-import.
+    has_attorney: mergedAttorneys.length > 0,
+    attorney_names: mergedAttorneys,
     creditor_claims: incoming.creditor_claims,
     notes_flags: incoming.notes_flags,
     property_address: existing.property_address || incoming.property_address || null,
@@ -466,6 +564,12 @@ export interface ProbateImportOutcome {
   updated: number;
   skipped: number;
   attorneyRetained: string[];
+  /** Slice 145 (A21) — case numbers imported with a STATUS NEEDS
+      REVIEW flag (docket status was not OPEN or CLOSED). */
+  statusNeedsReview: string[];
+  /** Slice 145 — case numbers whose write failed, per case, so a
+      partial import is reported honestly instead of silently. */
+  failedCases: string[];
   error?: string;
 }
 
@@ -473,14 +577,27 @@ export interface ProbateImportOutcome {
 // New cases insert; existing cases merge (see mergeProbateLead).
 // Never writes is_pro_se (generated column). Returns counts plus
 // the "Attorney Retained" alerts for the UI banner.
+//
+// Slice 145 — batching, no transaction (audit minor: N+1, partial
+// import possible). The browser supabase-js client has NO
+// multi-statement transaction (no BEGIN/COMMIT over PostgREST),
+// so a true all-or-nothing import is not possible from here.
+// What IS possible is one statement: the import first tries a
+// SINGLE upsert of every planned row (on the (user_id,
+// case_number) unique constraint) — one statement, so it either
+// lands whole or fails whole. Only if that single call is
+// rejected does it fall back to the old row-by-row writes, and
+// then every failed case number is collected in failedCases and
+// reported to the UI — a partial import is still possible on
+// that path, but it is counted and named, never silent.
 export async function importProbateLeads(
   userId: string,
   parsed: ProbateParsedLead[],
 ): Promise<ProbateImportOutcome> {
   if (!supabaseConfigured || !supabase) {
-    return { inserted: 0, updated: 0, skipped: 0, attorneyRetained: [], error: 'Supabase is not configured on this deployment — nothing was imported.' };
+    return { inserted: 0, updated: 0, skipped: 0, attorneyRetained: [], statusNeedsReview: [], failedCases: [], error: 'Supabase is not configured on this deployment — nothing was imported.' };
   }
-  const outcome: ProbateImportOutcome = { inserted: 0, updated: 0, skipped: 0, attorneyRetained: [] };
+  const outcome: ProbateImportOutcome = { inserted: 0, updated: 0, skipped: 0, attorneyRetained: [], statusNeedsReview: [], failedCases: [] };
   try {
     const { data: existingRows, error: loadError } = await supabase
       .from('probate_leads')
@@ -490,47 +607,89 @@ export async function importProbateLeads(
     const byCase = new Map<string, ProbateLead>();
     for (const r of (existingRows || []) as ProbateLead[]) byCase.set(r.case_number, r);
 
+    // Plan every write first (merge included), so the batch call
+    // and the fallback share one plan and one set of counts.
+    const planned: { incoming: ProbateParsedLead; existing: ProbateLead | undefined; row: Record<string, unknown>; attorneyRetained: boolean }[] = [];
     for (const incoming of parsed) {
       const existing = byCase.get(incoming.case_number);
       if (!existing) {
-        const insertRow: Record<string, unknown> = {
-          user_id: userId,
-          county: incoming.county,
-          case_number: incoming.case_number,
-          case_status: incoming.case_status,
-          decedent_name: incoming.decedent_name,
-          decedent_aliases: incoming.decedent_aliases,
-          decision_makers: incoming.decision_makers,
-          has_attorney: incoming.has_attorney,
-          attorney_names: incoming.attorney_names,
-          creditor_claims: incoming.creditor_claims,
-          notes_flags: incoming.notes_flags,
-          property_address: incoming.property_address,
-          paslc_search_url: incoming.paslc_search_url,
-          outreach_status: 'New',
-        };
-        const { error } = await supabase.from('probate_leads').insert(insertRow);
+        planned.push({
+          incoming,
+          existing: undefined,
+          row: {
+            user_id: userId,
+            county: incoming.county,
+            case_number: incoming.case_number,
+            case_status: incoming.case_status,
+            decedent_name: incoming.decedent_name,
+            decedent_aliases: incoming.decedent_aliases,
+            decision_makers: incoming.decision_makers,
+            has_attorney: incoming.has_attorney,
+            attorney_names: incoming.attorney_names,
+            creditor_claims: incoming.creditor_claims,
+            notes_flags: incoming.notes_flags,
+            property_address: incoming.property_address,
+            paslc_search_url: incoming.paslc_search_url,
+            outreach_status: 'New',
+          },
+          attorneyRetained: false,
+        });
+      } else {
+        const { row, attorneyRetained } = mergeProbateLead(existing, incoming);
+        planned.push({ incoming, existing, row: { user_id: userId, ...row }, attorneyRetained });
+      }
+    }
+
+    const applyOutcome = (p: (typeof planned)[number]) => {
+      if (!p.existing) outcome.inserted += 1;
+      else {
+        outcome.updated += 1;
+        if (p.attorneyRetained) outcome.attorneyRetained.push(p.incoming.case_number);
+      }
+      if (p.incoming.statusNeedsReview) outcome.statusNeedsReview.push(p.incoming.case_number);
+    };
+
+    // Single upsert for the whole batch — one statement, atomic.
+    // (An empty plan is nothing to write — skip the call.)
+    const { error: batchError } = planned.length === 0
+      ? { error: null }
+      : await supabase
+          .from('probate_leads')
+          .upsert(planned.map((p) => p.row), { onConflict: 'user_id,case_number' });
+    if (!batchError) {
+      for (const p of planned) applyOutcome(p);
+      return outcome;
+    }
+
+    // Fallback: the batch call was rejected (e.g. the unique
+    // target is not what the live table carries) — write
+    // row-by-row exactly as before, and name every failed case.
+    for (const p of planned) {
+      if (!p.existing) {
+        const { error } = await supabase.from('probate_leads').insert(p.row);
         if (error) {
           if (!outcome.error) outcome.error = error.message || 'A row was rejected by the database.';
           outcome.skipped += 1;
+          outcome.failedCases.push(p.incoming.case_number);
           continue;
         }
         outcome.inserted += 1;
       } else {
-        const { row, attorneyRetained } = mergeProbateLead(existing, incoming);
         const { error } = await supabase
           .from('probate_leads')
-          .update(row)
-          .eq('id', existing.id)
+          .update(p.row)
+          .eq('id', p.existing.id)
           .eq('user_id', userId);
         if (error) {
           if (!outcome.error) outcome.error = error.message || 'A row was rejected by the database.';
           outcome.skipped += 1;
+          outcome.failedCases.push(p.incoming.case_number);
           continue;
         }
         outcome.updated += 1;
-        if (attorneyRetained) outcome.attorneyRetained.push(incoming.case_number);
+        if (p.attorneyRetained) outcome.attorneyRetained.push(p.incoming.case_number);
       }
+      if (p.incoming.statusNeedsReview) outcome.statusNeedsReview.push(p.incoming.case_number);
     }
     return outcome;
   } catch (e) {

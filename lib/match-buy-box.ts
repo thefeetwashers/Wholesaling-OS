@@ -207,6 +207,33 @@ export function dealMatchesBuyBox(deal: DealForMatching, box: BuyBoxForMatching)
   return true;
 }
 
+// Slice 145 — an empty buy box is a box with NO criterion set at
+// all: no markets, ZIPs, states, property types, price bounds,
+// rehab tolerance, or Slice 133 criteria. Every check above
+// passes on an empty box, so it "matches" every deal — which reads
+// as a match when it is really the absence of any constraint.
+// Callers label that honestly ("Empty buy box = no constraints —
+// matches all deals") instead of letting the match count speak
+// for itself. A blank box still matches everything; this helper
+// only names it, it never changes matching.
+export function isEmptyBuyBox(box: BuyBoxForMatching): boolean {
+  const listsEmpty =
+    normList(box.markets).length === 0 &&
+    normList(box.zip_codes).length === 0 &&
+    (box.states || []).filter(Boolean).length === 0 &&
+    normList(box.property_types).length === 0 &&
+    normList(box.condition_preferences).length === 0 &&
+    normList(box.strategy_preferences).length === 0;
+  const scalarsEmpty =
+    box.min_price == null &&
+    box.max_price == null &&
+    norm(box.rehab_tolerance) === '' &&
+    box.max_arv_pct == null &&
+    box.min_profit == null &&
+    norm(box.closing_timeline) === '';
+  return listsEmpty && scalarsEmpty;
+}
+
 // Max days to close for a timeline label ('30+ days' = no max).
 // Unknown/empty timeline reads as no preference.
 function closingTimelineMaxDays(timeline: string | null | undefined): number | null {

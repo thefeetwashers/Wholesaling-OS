@@ -112,14 +112,29 @@ export default function GoogleSkipTraceModal({
       } catch (err) {
         if (!live) return;
         const msg = err instanceof Error ? err.message : 'Google lookup encountered an error.';
-        // A missing deployment is the expected state until the
-        // owner deploys the function — say so plainly instead of
-        // dressing it up as a search failure.
-        setErrorMessage(
-          /not found|Failed to send|fetch|404/i.test(msg)
-            ? 'The Google lookup service is not deployed yet — use the Open in Google Search link below and enter the phone or email you find.'
-            : msg,
-        );
+        // Slice 145 — name the ACTUAL state; the old copy called
+        // every failure "not deployed yet", which conflated three
+        // different states: (1) the function is not deployed
+        // (invoke 404 / not found), (2) the request never reached
+        // it (network/fetch failure — the service may be deployed
+        // and the connection dropped), (3) the function answered
+        // but is not configured (no provider keys — deployed,
+        // just not set up). Only (1) says "not deployed".
+        if (/not_configured/i.test(msg)) {
+          setErrorMessage(
+            'Google lookup is deployed but no search provider is connected yet — use the Open in Google Search link below and enter the phone or email you find.',
+          );
+        } else if (/404|not found/i.test(msg)) {
+          setErrorMessage(
+            'The Google lookup service is not deployed yet — use the Open in Google Search link below and enter the phone or email you find.',
+          );
+        } else if (/failed to send|failed to fetch|fetch|network/i.test(msg)) {
+          setErrorMessage(
+            'The Google lookup service could not be reached just now — check your connection and try again, or use the Open in Google Search link below and enter the phone or email you find.',
+          );
+        } else {
+          setErrorMessage(msg);
+        }
       } finally {
         if (live) setIsSearching(false);
       }

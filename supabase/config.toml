@@ -1,0 +1,58 @@
+# WholesalingOS — Supabase deploy intent (Slice 145).
+#
+# This file records the Edge Functions and their verify_jwt states AS
+# THEY ACTUALLY ARE in the repo (each function's own header states its
+# deploy command). It is deploy INTENT only: functions are deployed via
+# the Supabase Dashboard editor, not from this file, and none of the
+# functions below is claimed deployed or live — every one is file-only
+# until the owner deploys it. Do not add a function here that does not
+# exist under supabase/functions/.
+#
+# verify_jwt ON (default deploy; Supabase verifies the caller JWT, and
+# the function also resolves the caller with auth.getUser()):
+#   ai-wholesale-copilot, skip-trace-decision-maker, google-skip-trace,
+#   send-buyer-blast, send-invite-blast.
+#
+# verify_jwt OFF (--no-verify-jwt), by design — each verifies its
+# caller another way, so Supabase JWT verification must NOT gate it:
+#   sms-inbound — providers POST with no user token; per-provider
+#     signature validation instead (Twilio HMAC-SHA1, Telnyx Ed25519,
+#     TextBee HMAC-SHA256, httpSMS known-owner-only).
+#   match-and-email — deployed --no-verify-jwt; the function verifies
+#     the caller's JWT itself and only the operator may invoke it.
+#   stripe-billing — deployed --no-verify-jwt; Stripe webhooks arrive
+#     with no Supabase JWT and the Stripe signature IS the auth.
+#     Authenticated routes inside the function verify the caller's
+#     JWT themselves.
+#
+# NOTE (Slice 145): the audit brief listed match-and-email and
+# stripe-billing as verify_jwt ON. The functions' own headers say
+# --no-verify-jwt, so this file records OFF for both and flags the
+# conflict here rather than silently following the brief.
+
+[project]
+project_id = "nabztcwabkqhxyxcxarx"
+
+[functions.ai-wholesale-copilot]
+verify_jwt = true
+
+[functions.skip-trace-decision-maker]
+verify_jwt = true
+
+[functions.google-skip-trace]
+verify_jwt = true
+
+[functions.stripe-billing]
+verify_jwt = false
+
+[functions.match-and-email]
+verify_jwt = false
+
+[functions.send-buyer-blast]
+verify_jwt = true
+
+[functions.send-invite-blast]
+verify_jwt = true
+
+[functions.sms-inbound]
+verify_jwt = false

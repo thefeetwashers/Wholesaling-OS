@@ -164,12 +164,21 @@ export async function deleteMyPof(userId: string): Promise<void> {
 // the update selects its row back, so a refused save throws.
 // Verify stamps verified_at; reject clears it. verified_by is
 // the operator who decided either way.
+//
+// Slice 145 (audit minor) — the status value is validated
+// against the allowed set here. Operator enforcement itself rests
+// on RLS + the Slice 141 trigger (guard_buyer_pof_status): this
+// check only rejects values outside 'verified' | 'rejected', it
+// does not decide who may call.
 export async function setPofStatus(
   documentId: string,
   status: 'verified' | 'rejected',
   operatorUserId: string,
 ): Promise<PofDocument> {
   const client = requireSupabase();
+  if (status !== 'verified' && status !== 'rejected') {
+    throw new Error(`"${status}" is not a valid proof-of-funds decision — use "verified" or "rejected".`);
+  }
   if (!operatorUserId) throw new Error('The operator could not be identified — nothing was saved.');
   const { data, error } = await client
     .from('buyer_pof_documents')

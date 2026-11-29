@@ -31,10 +31,10 @@ export default function Titles({ userId }: { userId: string | null }) {
 
   return (
     <section style={{ background: '#1e293b', padding: 20, borderRadius: 12, marginTop: 24 }}>
-      <h2>Title Companies — Verified Seeds + Your Additions</h2>
-      <p style={{ fontSize: 13, color: '#94a3b8' }}>Source: {rows ? 'Supabase title_companies (seed rows + your own)' : 'Built-in seeds — sign in with Supabase configured to read them from the database.'}</p>
+      <h2>Title Companies</h2>
+      <p style={{ fontSize: 13, color: '#94a3b8' }}>Source: {rows ? 'Supabase title_companies (seed rows + your own)' : 'Built-in example companies — sign in with Supabase configured to read the title companies saved in the database. These examples are not the database rows, and only CLOSED Title carries verified-handles badges in the prototype; the rest advertise investor services — confirm directly.'}</p>
       <ul>
-        {shown.map((t) => <li key={t.name}><strong>{t.name}</strong> {t.states.length ? `— ${t.states.join(', ')}` : ''} {t.website ? <a href={t.website} target="_blank" rel="noreferrer">{t.website}</a> : ''} — {t.notes}{(t as { id?: string }).id ? <><br /><span style={{ fontSize: 12, color: '#94a3b8' }}>Portal link ID: {(t as { id?: string }).id} — the title company uses this to link its portal account.</span></> : ''}</li>)}
+        {shown.map((t) => <li key={t.name}><strong>{t.name}</strong> {t.states.length ? `— ${t.states.join(', ')}` : ''} {t.website ? <a href={t.website} target="_blank" rel="noreferrer">{t.website}</a> : ''} — {t.notes}{(t as { id?: string }).id ? <><br /><span style={{ fontSize: 12, color: '#94a3b8' }}>Database record ID: {(t as { id?: string }).id}</span></> : ''}</li>)}
         {added.map((t) => <li key={t.name}><strong>{t.name}</strong> — {t.states} — <em>unverified user addition</em></li>)}
       </ul>
       <input placeholder="Add a title company you verified yourself" value={name} onChange={(e) => setName(e.target.value)} style={{ marginRight: 8 }} />

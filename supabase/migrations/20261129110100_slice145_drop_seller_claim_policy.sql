@@ -1,0 +1,50 @@
+-- Slice 145 (fix-first, audit Nov 29, 2026) — A4: drop the
+-- direct-update seller-claim policy. (File rewritten Nov 29 —
+-- see history below. Same timestamp, new name.)
+--
+-- THE HOLE. Policy "sellers claim unlinked deals"
+-- (20261119100600:89-93) let ANY signed-in user attach
+-- themselves to ANY deal with seller_user IS NULL by direct
+-- RLS UPDATE — no verification of seller identity — and the
+-- "sellers read/update linked deals" policies then gave that
+-- user read/write on the deal. The policy is dropped below and
+-- stays dropped.
+--
+-- HISTORY — why this file no longer contains a request-table
+-- flow. Worker A first replaced claiming with a request table +
+-- operator approve/reject RPCs, because the claim_deal RPC "had
+-- no definition in any committed migration (audit A26), so the
+-- call always errored". Live truth overturned that on Nov 29:
+-- pg_get_functiondef shows claim_deal EXISTS live and works
+-- (definition committed verbatim in
+-- 20261129110600_slice145_baseline_rpcs.sql). The request flow
+-- is therefore reverted: claiming goes through the claim_deal
+-- RPC only, and lib/portals.ts claimDeal() + the SellerPortal
+-- copy are restored to the RPC call. The request table, its
+-- policies/grants and the approve/reject RPCs are removed from
+-- this file entirely (they were never applied live).
+--
+-- HONEST LIMIT. The RPC claims any unlinked deal to whoever
+-- holds the deal ID — the deal record carries no seller email /
+-- phone to verify against (public.deals has no seller contact
+-- column; documents holds at most a seller_name, which is not
+-- identity proof). The deal ID is the credential: the
+-- wholesaler shares it with the seller, who pastes it in the
+-- SellerPortal ("Link a deal"). No in-app verification is
+-- possible on the data that exists; do not claim otherwise.
+--
+-- Idempotent: DROP POLICY IF EXISTS. No fake data. NOT APPLIED.
+-- NOT LIVE.
+--
+-- Rollback (only if this migration itself must be undone):
+--   create policy "sellers claim unlinked deals"
+--     on public.deals for update to authenticated
+--     using (seller_user is null)
+--     with check (seller_user = auth.uid());
+--   -- WARNING: re-creating that policy re-opens the A4 hole;
+--   -- do not run it outside a restore plan.
+
+-- A4: remove the direct-update claim policy. Claiming now goes
+-- through the claim_deal RPC only (live definition committed in
+-- 20261129110600); no direct-update path remains.
+drop policy if exists "sellers claim unlinked deals" on public.deals;

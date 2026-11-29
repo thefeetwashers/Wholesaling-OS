@@ -26,6 +26,7 @@
 
 import { useEffect, useState } from 'react';
 import { loadMyBuyBox, saveMyBuyBox, CONDITION_OPTIONS, STRATEGY_OPTIONS, CLOSING_TIMELINE_OPTIONS, type BuyBox } from '../lib/buy-box';
+import { BUYER_TYPES, normalizeBuyerType } from '../lib/buyer-types';
 import StateCountyFilter from './StateCountyFilter';
 import BuyerInviteLink from './BuyerInviteLink';
 import BuyerPofStatus from './BuyerPofStatus';
@@ -83,6 +84,13 @@ export default function BuyerNetworks({ userId }: { userId: string }) {
   const [condPrefs, setCondPrefs] = useState<string[]>([]);
   const [stratPrefs, setStratPrefs] = useState<string[]>([]);
   const [closingTimeline, setClosingTimeline] = useState('');
+  // Slice 142 — buyer type. Blank by default: no type is
+  // pre-selected, and blank stays blank (no type stated).
+  const [buyerType, setBuyerType] = useState('');
+  // Slice 142 — acquisition-team contact opt-in (hedge funds
+  // only). False by default; the checkbox shows only when the
+  // picked type is 'hedge_fund'.
+  const [acquisitionOptIn, setAcquisitionOptIn] = useState(false);
   const [hasSaved, setHasSaved] = useState(false);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
@@ -111,6 +119,11 @@ export default function BuyerNetworks({ userId }: { userId: string }) {
           setCondPrefs(box.condition_preferences || []);
           setStratPrefs(box.strategy_preferences || []);
           setClosingTimeline(box.closing_timeline || '');
+          // Slice 142 — buyer type from the saved box; blank when
+          // none was set (never a guessed type). The acquisition
+          // opt-in loads the same way (false when unset).
+          setBuyerType(normalizeBuyerType(box.buyer_type) || '');
+          setAcquisitionOptIn(box.acquisition_contact_opt_in === true);
           setHasSaved(true);
         }
       })
@@ -123,7 +136,8 @@ export default function BuyerNetworks({ userId }: { userId: string }) {
     setSaving(true);
     setBanner('');
     try {
-      await saveMyBuyBox(userId, {
+      const requestedType = buyerType || null;
+      const saved = await saveMyBuyBox(userId, {
         markets,
         property_types: propTypes,
         min_price: numOrNull(minPrice),
@@ -140,10 +154,27 @@ export default function BuyerNetworks({ userId }: { userId: string }) {
         condition_preferences: condPrefs,
         strategy_preferences: stratPrefs,
         closing_timeline: closingTimeline || null,
+        // Slice 142 — buyer type, saved to
+        // wholesaler_buy_boxes.buyer_type via saveMyBuyBox. Blank
+        // saves as null (no type stated). The acquisition opt-in
+        // is written only for hedge funds.
+        buyer_type: requestedType,
+        acquisition_contact_opt_in: buyerType === 'hedge_fund' ? acquisitionOptIn : undefined,
       });
       setHasSaved(true);
       setSavedPublished(published);
-      setBanner('Buy box saved.');
+      // The picker reflects what was actually stored: pre-migration
+      // the type is not stored yet, so it reads back blank and the
+      // banner says so honestly.
+      setBuyerType(saved.buyer_type || '');
+      setAcquisitionOptIn(saved.acquisition_contact_opt_in === true);
+      setBanner(
+        requestedType && !saved.buyer_type
+          ? 'Buy box saved — but your buyer type was not stored yet (the buyer-type update has not been applied). Set it again after the update.'
+          : buyerType === 'hedge_fund' && acquisitionOptIn && !saved.acquisition_contact_opt_in
+            ? 'Buy box saved — but your acquisition-team opt-in was not stored yet (the buyer-type update has not been applied). Set it again after the update.'
+            : 'Buy box saved.',
+      );
     } catch (e) {
       setBanner(e instanceof Error ? e.message : 'Could not save your buy box.');
     } finally {
@@ -154,6 +185,7 @@ export default function BuyerNetworks({ userId }: { userId: string }) {
   function buyBoxText(): string {
     const lines: string[] = [];
     lines.push('My buy box — what we buy:');
+    lines.push(`Buyer type: ${buyerType ? `${BUYER_TYPES.find((t) => t.value === buyerType)?.label || buyerType}` : 'not set'}`);
     lines.push(`Markets: ${markets.length > 0 ? markets.join(', ') : 'not set'}`);
     lines.push(`States: ${states.length > 0 ? states.join(', ') : 'not set'}`);
     lines.push(`ZIP codes: ${zipCodes.trim() || 'not set'}`);
@@ -220,6 +252,28 @@ export default function BuyerNetworks({ userId }: { userId: string }) {
           <p style={{ fontSize: 13, color: '#cbd5e1' }}>Loading your buy box…</p>
         ) : (
           <>
+            {/* Slice 142 — buyer type picker: all five types with
+                their one-line descriptions. Blank stays blank (no
+                type stated, never a guessed one). Saved to
+                wholesaler_buy_boxes.buyer_type. */}
+            <label style={labelStyle}>Buyer type
+              <select style={inputStyle} value={buyerType} onChange={(e) => setBuyerType(e.target.value)}>
+                <option value="">No type selected</option>
+                {BUYER_TYPES.map((t) => <option key={t.value} value={t.value}>{t.label} — {t.description}</option>)}
+              </select>
+              <span style={{ fontSize: 12, color: '#cbd5e1' }}>What kind of buyer you are. Empty means no type stated.</span>
+            </label>
+            {/* Slice 142 — acquisition-team contact opt-in, hedge
+                funds only. Shown only when the picked type is
+                'hedge_fund': opting in is the only way your
+                contact appears in the public directory, and only
+                on your published buy box. */}
+            {buyerType === 'hedge_fund' && (
+              <label style={{ display: 'flex', gap: 8, fontSize: 13, marginBottom: 10, alignItems: 'center' }}>
+                <input type="checkbox" checked={acquisitionOptIn} onChange={(e) => setAcquisitionOptIn(e.target.checked)} />
+                Show my acquisition-team contact on my published buy box
+              </label>
+            )}
             {!hasSaved && !loadError && (
               <p style={{ fontSize: 13, color: '#cbd5e1', margin: '0 0 10px' }}>
                 No buy box saved yet. Fill in what you buy — it stays empty until you save it.
@@ -304,6 +358,14 @@ export default function BuyerNetworks({ userId }: { userId: string }) {
               <input type="checkbox" checked={published} onChange={(e) => setPublished(e.target.checked)} />
               Publish my buy box
             </label>
+            {/* Slice 146 — what opting in does, stated plainly, before
+                the boxes: one line covers both the email and SMS
+                opt-ins below. Qualified as not live yet: no email
+                provider is connected and the SMS alert is not built,
+                so nothing is sent today. */}
+            <p style={{ fontSize: 13, color: '#cbd5e1', margin: '0 0 8px' }}>
+              You get a text/email when a matching deal publishes. One tap to stop. Not live yet — nothing is sent today.
+            </p>
             <label style={{ display: 'flex', gap: 8, fontSize: 13, marginBottom: 10, alignItems: 'flex-start' }}>
               <input type="checkbox" checked={emailAlerts} onChange={(e) => setEmailAlerts(e.target.checked)} style={{ marginTop: 2 }} />
               <span>

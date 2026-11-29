@@ -66,6 +66,18 @@ export interface PublishedDeal {
   // and changer are the sibling's; this file only carries the
   // value so the offer form can respect it.
   status?: string;
+  // Slice 144 — fund-ready checklist flags (migration
+  // 20261129100000, all boolean NOT NULL DEFAULT false, plus
+  // fund_ready_completed_at timestamptz NULL). Optional here:
+  // rows read before the migration carry none and read as not
+  // fund-ready. The flags are read/written through
+  // lib/fund-ready.ts, never auto-set — see that file.
+  fund_ready_title_checked?: boolean;
+  fund_ready_comps_attached?: boolean;
+  fund_ready_assignment_friendly?: boolean;
+  fund_ready_arv_typed?: boolean;
+  fund_ready_price_typed?: boolean;
+  fund_ready_completed_at?: string | null;
   created_at?: string;
   updated_at?: string;
 }
@@ -314,6 +326,215 @@ export async function recordDealPriceHistory(
     new_price: typeof newPrice === 'number' && Number.isFinite(newPrice) ? newPrice : null,
   });
   if (error) throw error;
+}
+
+// Slice 146 — owner edit of a published deal + best-effort
+// match-alert invoke (Worker B's helper, lib/match-alerts.ts).
+//
+// Editable fields ONLY: asking_price, arv_low, arv_high, notes,
+// comps (max 4, wholesaler-entered, same cleanComps cap as
+// publish). Everything else on the deal (city, ZIP, condition,
+// strategy, ...) is NOT editable here — the deal is a published
+// record of what was offered, and the edit flow covers only the
+// price/notes/comps the owner revises. Money fields are never
+// pre-filled with anything but the deal's own saved value (the
+// form shows the deal's real data; blank stays blank) and only
+// keys present in the patch are written — a field the caller
+// does not send is left alone, never zeroed or invented.
+//
+// Price history: when asking_price changes, the new price is
+// written FIRST and recordDealPriceHistory is called with the
+// previous price right after, so deal_price_history gets its
+// second caller (publishDeal is the first). A price edit that
+// does NOT change asking_price records nothing. If the history
+// write is refused, the price still stands and the result
+// carries priceHistoryWarning — the failure is surfaced to the
+// caller, never swallowed. The caller shows it honestly
+// ("The price was saved, but the price history row was not
+// recorded").
+//
+// Match alerts are NOT invoked here: the caller (the deal page
+// for a price drop, PublishDealButton for a publish) invokes
+// Worker B's helper through invokeMatchAlertBestEffort below,
+// after checking the deal is Active + published. That keeps
+// this data layer free of the alert dispatcher and keeps the
+// invoke best-effort — it never fails an edit or a publish.
+export interface UpdatePublishedDealPatch {
+  asking_price?: number | null;
+  arv_low?: number | null;
+  arv_high?: number | null;
+  notes?: string | null;
+  comps?: DealComp[];
+}
+
+export interface UpdatePublishedDealResult {
+  deal: PublishedDeal;
+  priceChanged: boolean;
+  oldPrice: number | null;
+  newPrice: number | null;
+  // Non-null only when the asking price changed but the history
+  // row could not be recorded. The price itself WAS saved.
+  priceHistoryWarning: string | null;
+}
+
+export async function updatePublishedDeal(
+  userId: string,
+  dealId: string,
+  patch: UpdatePublishedDealPatch
+): Promise<UpdatePublishedDealResult> {
+  const client = requireSupabase();
+  // The current row first: owner-only (eq user_id) — this is
+  // the ownership check AND the source of the previous asking
+  // price. A row another wholesaler owns never returns here.
+  const { data: current, error: readError } = await client
+    .from('published_deals')
+    .select(`${DEAL_SELECT}, status`)
+    .eq('id', dealId)
+    .eq('user_id', userId)
+    .single();
+  if (readError || !current) {
+    throw new Error('The deal could not be updated — it may not exist, or you do not own it.');
+  }
+  const currentDeal = current as PublishedDeal;
+  // Reuse cleanDealInput exactly as publish does: merge the
+  // patch over the real current row, clean the whole thing, then
+  // write ONLY the keys the caller sent.
+  const cleaned = cleanDealInput({ ...currentDeal, ...patch });
+  const update: Record<string, unknown> = {};
+  if ('asking_price' in patch) update.asking_price = cleaned.asking_price;
+  if ('arv_low' in patch) update.arv_low = cleaned.arv_low;
+  if ('arv_high' in patch) update.arv_high = cleaned.arv_high;
+  if ('notes' in patch) update.notes = cleaned.notes;
+  if ('comps' in patch) update.comps = cleaned.comps;
+  if (Object.keys(update).length === 0) {
+    throw new Error('Nothing to update — no editable fields were provided.');
+  }
+  const oldPrice =
+    typeof currentDeal.asking_price === 'number' && Number.isFinite(currentDeal.asking_price)
+      ? currentDeal.asking_price
+      : null;
+  const newPrice =
+    'asking_price' in patch
+      ? typeof cleaned.asking_price === 'number'
+        ? cleaned.asking_price
+        : null
+      : oldPrice;
+  const priceChanged = 'asking_price' in patch && newPrice !== oldPrice;
+  // Price first, history second — never the other way round, so
+  // a history row can never exist for a price that was not saved.
+  const { data, error } = await client
+    .from('published_deals')
+    .update(update)
+    .eq('id', dealId)
+    .eq('user_id', userId)
+    .select(`${DEAL_SELECT}, status`)
+    .single();
+  if (error) throw error;
+  if (!data) {
+    throw new Error('The deal could not be updated — it may not exist, or you do not own it.');
+  }
+  let priceHistoryWarning: string | null = null;
+  if (priceChanged) {
+    try {
+      await recordDealPriceHistory(dealId, oldPrice, newPrice);
+    } catch (e) {
+      // The price WAS saved; only the history row is missing.
+      // Surface it — do not swallow it, and do not roll the
+      // price back.
+      priceHistoryWarning = `The price was saved, but the price history row was not recorded: ${
+        (e as Error)?.message || 'the history write was refused.'
+      }`;
+    }
+  }
+  return { deal: data as PublishedDeal, priceChanged, oldPrice, newPrice, priceHistoryWarning };
+}
+
+// Slice 146 — owner-only delete of a published deal (published
+// or unpublished — same path). The owner DELETE policy on
+// published_deals ("owner deletes own published deal", Slice
+// 132 migration 20261117130000) enforces ownership, and the
+// select-back check below throws instead of looking deleted
+// when nothing was removed. Child rows need NO explicit delete:
+// every table referencing published_deals does so
+// ON DELETE CASCADE — deal_price_history and deal_views (Slice
+// 133 migration 20261117142000), deal_responses (Slice 132
+// migration 20261117130000), deal_offers (Slice 133 migration
+// 20261117140000), and the Slice 144 deal table (migration
+// 20261129100000) — so deleting the deal removes its history,
+// views, responses, and offers with it. No migration was needed
+// for this slice.
+export async function deletePublishedDeal(userId: string, dealId: string): Promise<void> {
+  const client = requireSupabase();
+  const { data, error } = await client
+    .from('published_deals')
+    .delete()
+    .eq('id', dealId)
+    .eq('user_id', userId)
+    .select('id');
+  if (error) throw error;
+  if (!data || data.length === 0) {
+    throw new Error('The deal could not be deleted — it may not exist, or you do not own it.');
+  }
+}
+
+// Slice 146 — match-alert invoke, best-effort only.
+//
+// PINNED CONTRACT (Worker B writes lib/match-alerts.ts; this
+// file only CALLS it — it never implements the dispatcher):
+//   invokeMatchAlert({ dealId, event: 'published' })
+//   invokeMatchAlert({ dealId, event: 'price-drop', oldPrice, newPrice })
+// returning { ok, sent?, skipped?, failed?, error? }.
+//
+// This wrapper is the single call path for both call sites
+// (PublishDealButton after a publish, the deal page after a
+// price drop). It NEVER throws and NEVER fails the edit or the
+// publish: it returns null when the helper module is not
+// available yet (Worker B's file not landed) or the invoke
+// itself throws, and the caller shows an honest note
+// ("Price saved. Match alerts were not sent: <reason>") while
+// the edit/publish still stands. A null result means the
+// module could not be loaded at all — the caller says the
+// alert service is not available, it does not claim an alert
+// went out.
+export type MatchAlertEvent = 'published' | 'price-drop';
+
+export interface MatchAlertInvokeResult {
+  ok: boolean;
+  sent?: number;
+  skipped?: number;
+  failed?: number;
+  error?: string;
+}
+
+export async function invokeMatchAlertBestEffort(args: {
+  dealId: string;
+  event: MatchAlertEvent;
+  oldPrice?: number | null;
+  newPrice?: number | null;
+}): Promise<MatchAlertInvokeResult | null> {
+  try {
+    // @ts-ignore — lib/match-alerts.ts is written by Worker B
+    // (Slice 146) and landed in the same slice; the dynamic
+    // import keeps the failure contained at runtime (caught
+    // below and reported as null) instead of breaking the whole
+    // page load if the module is ever missing. The ignore is
+    // inert while the module exists.
+    const mod = await import('./match-alerts');
+    const fn = mod.invokeMatchAlert as
+      | ((a: {
+          dealId: string;
+          event: MatchAlertEvent;
+          oldPrice?: number | null;
+          newPrice?: number | null;
+        }) => Promise<MatchAlertInvokeResult>)
+      | undefined;
+    if (typeof fn !== 'function') return null;
+    const res = await fn(args);
+    if (!res || typeof res.ok !== 'boolean') return null;
+    return res;
+  } catch {
+    return null;
+  }
 }
 
 // Owner-only unpublish (hides the deal from the public pages;

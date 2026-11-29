@@ -27,6 +27,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { buildJVSplitAgreement, type JVSplitAgreementFields } from '../lib/contracts';
 import { loadMyStorefront } from '../lib/storefront';
+import { US_STATES } from '../lib/directories';
 import { FLORIDA_COUNTY_PRESETS, DEFAULT_FLORIDA_COUNTY_PRESET } from '../lib/floridaCountyPresets';
 
 function parseMoney(raw: string): number | null {
@@ -59,6 +60,17 @@ const labelStyle: React.CSSProperties = {
 export default function JVCoWholesalingCalculator({ userId }: { userId: string }) {
   const [countyId, setCountyId] = useState(DEFAULT_FLORIDA_COUNTY_PRESET.id);
   const [propertyAddress, setPropertyAddress] = useState('');
+  // Slice 145 (audit minor) — the agreement used to hardcode
+  // Florida for every state field. The property state is picked
+  // here (Florida by default) and drives the agreement's
+  // governing-law state; each partner's state of organization is
+  // typed in and left blank — never invented — when unknown. The
+  // county list is Florida presets only (see the county note
+  // below); the effective / contract date is today, the day the
+  // agreement is generated.
+  const [propertyState, setPropertyState] = useState('FL');
+  const [partyAState, setPartyAState] = useState('');
+  const [partyBState, setPartyBState] = useState('');
   const [closingDate, setClosingDate] = useState('');
   const [aToB, setAToB] = useState('');
   const [bToC, setBToC] = useState('');
@@ -123,12 +135,12 @@ export default function JVCoWholesalingCalculator({ userId }: { userId: string }
     const fields: JVSplitAgreementFields = {
       effective_date: today,
       party_a_entity: partnerA.entity,
-      party_a_state: 'Florida',
+      party_a_state: partyAState,
       party_a_address: partnerA.address,
       party_a_email: partnerA.email,
       party_a_phone: partnerA.phone,
       party_b_entity: partnerB.entity,
-      party_b_state: 'Florida',
+      party_b_state: partyBState,
       party_b_address: partnerB.address,
       party_b_email: partnerB.email,
       party_b_phone: partnerB.phone,
@@ -141,18 +153,21 @@ export default function JVCoWholesalingCalculator({ userId }: { userId: string }
       party_a_split_percent: splitA,
       party_b_split_percent: 100 - splitA,
       approved_expenses: costsNum,
-      property_state: 'Florida',
+      // The template prints the state name ("governed by the laws
+      // of Florida"), so pass the full name, not the code.
+      property_state: US_STATES.find((s) => s.code === propertyState)?.name || propertyState,
       party_a_signer: partnerA.signer || partnerA.entity,
       party_a_title: 'Partner A — Acquisitions / Contract Holder',
       party_b_signer: partnerB.signer || partnerB.entity,
       party_b_title: 'Partner B — Dispositions / Buyer Side',
     };
     return buildJVSplitAgreement(fields);
-  }, [partnerA, partnerB, propertyAddress, aToBNum, costsNum, splitA, titleCompany, closingDate]);
+  }, [partnerA, partnerB, propertyAddress, aToBNum, costsNum, splitA, titleCompany, closingDate, propertyState, partyAState, partyBState]);
 
   const dealSummary = [
     ['Property', propertyAddress || '—'],
-    ['County', countyLabel],
+    ['Property state', US_STATES.find((s) => s.code === propertyState)?.name || propertyState],
+    ['County', propertyState === 'FL' ? countyLabel : '— (county presets cover Florida only)'],
     ['A-to-B contract price (Party A buys)', money(aToBNum)],
     ['B-to-C resale price (Party B sells)', money(bToCNum)],
     ['Gross spread (B-to-C minus A-to-B)', money(calc.gross)],
@@ -171,7 +186,8 @@ export default function JVCoWholesalingCalculator({ userId }: { userId: string }
           Work out the split before you print the agreement. The numbers below are live — change a price or
           the slider and both payouts update. The agreement itself is the existing JV Co-Wholesaling Split
           Agreement template (0% platform fee, 24-month non-circumvention both ways) — it must be reviewed
-          by an attorney before either party signs it.
+          by an attorney before either party signs it. The agreement&apos;s governing-law state is the
+          property state you pick below, and the effective date is today, the day it is generated.
         </p>
 
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, marginBottom: 16 }}>
@@ -180,12 +196,25 @@ export default function JVCoWholesalingCalculator({ userId }: { userId: string }
             <input id="jv-address" value={propertyAddress} onChange={(e) => setPropertyAddress(e.target.value)} placeholder="Property address" style={inputStyle} />
           </div>
           <div>
-            <label style={labelStyle} htmlFor="jv-county">County</label>
+            <label style={labelStyle} htmlFor="jv-state">Property state</label>
+            <select id="jv-state" value={propertyState} onChange={(e) => setPropertyState(e.target.value)} style={inputStyle}>
+              {US_STATES.map((s) => (
+                <option key={s.code} value={s.code}>{s.name}</option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label style={labelStyle} htmlFor="jv-county">County (Florida presets)</label>
             <select id="jv-county" value={countyId} onChange={(e) => setCountyId(e.target.value)} style={inputStyle}>
               {FLORIDA_COUNTY_PRESETS.map((c) => (
                 <option key={c.id} value={c.id}>{c.label}</option>
               ))}
             </select>
+            {propertyState !== 'FL' && (
+              <p style={{ fontSize: 12, color: '#cbd5e1', margin: '4px 0 0' }}>
+                County presets cover Florida only — the agreement names the property state above; add the county on the printed agreement if it matters.
+              </p>
+            )}
           </div>
           <div>
             <label style={labelStyle} htmlFor="jv-atob">A-to-B price — what Party A pays under contract ($)</label>
@@ -248,6 +277,8 @@ export default function JVCoWholesalingCalculator({ userId }: { userId: string }
             </p>
             <label style={labelStyle}>Company / entity</label>
             <input value={partnerA.entity} onChange={(e) => setPartnerA({ ...partnerA, entity: e.target.value })} placeholder="Company or entity name" style={{ ...inputStyle, marginBottom: 8 }} />
+            <label style={labelStyle}>State of organization</label>
+            <input value={partyAState} onChange={(e) => setPartyAState(e.target.value)} placeholder="State, e.g. FL (leave blank if unknown)" style={{ ...inputStyle, marginBottom: 8 }} />
             <label style={labelStyle}>Signer name</label>
             <input value={partnerA.signer} onChange={(e) => setPartnerA({ ...partnerA, signer: e.target.value })} placeholder="Signer name" style={{ ...inputStyle, marginBottom: 8 }} />
             <label style={labelStyle}>Address</label>
@@ -264,6 +295,8 @@ export default function JVCoWholesalingCalculator({ userId }: { userId: string }
             </p>
             <label style={labelStyle}>Company / entity</label>
             <input value={partnerB.entity} onChange={(e) => setPartnerB({ ...partnerB, entity: e.target.value })} placeholder="Company or entity name" style={{ ...inputStyle, marginBottom: 8 }} />
+            <label style={labelStyle}>State of organization</label>
+            <input value={partyBState} onChange={(e) => setPartyBState(e.target.value)} placeholder="State, e.g. FL (leave blank if unknown)" style={{ ...inputStyle, marginBottom: 8 }} />
             <label style={labelStyle}>Signer name</label>
             <input value={partnerB.signer} onChange={(e) => setPartnerB({ ...partnerB, signer: e.target.value })} placeholder="Signer name" style={{ ...inputStyle, marginBottom: 8 }} />
             <label style={labelStyle}>Address</label>

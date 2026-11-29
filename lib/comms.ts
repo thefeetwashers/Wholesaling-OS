@@ -1,5 +1,50 @@
 import type { Lead } from './leads';
 import { sha256Hex } from './outreach';
+import { checkPhone } from './phone';
+
+// Slice 143 — FREE CALL BUTTONS (founder-approved addition,
+// Nov 29, 2026). The founder asked whether SMSGate can call
+// clients (it cannot — text only) and whether any free
+// unlimited calling exists like SMSGate for texts (verified:
+// none for regular phone numbers — the phone network always
+// charges someone). The free equivalent is the wholesaler's
+// OWN phone under their unlimited-minutes plan, so these two
+// links do the job and the platform makes no call and pays
+// nothing:
+//   callMyPhoneLink — a plain tel:+E.164 link that dials from
+//     the wholesaler's own phone. Free under their plan.
+//   whatsAppChatLink — a wa.me link that opens the WhatsApp
+//     chat with the number; the call starts from the call icon
+//     INSIDE WhatsApp (person-to-person WhatsApp calls are
+//     free). Shape verified from WhatsApp's own Click to Chat
+//     FAQ (faq.whatsapp.com, Nov 29, 2026):
+//     https://wa.me/<number>, full international format,
+//     digits only — no +, brackets, dashes, or leading zeros.
+//     There is NO official direct "start a WhatsApp voice
+//     call" URL — do not invent one.
+// WhatsApp Business API calling is NOT part of this: it
+// charges per minute AND is blocked for US business numbers,
+// so it is not built. Human tap only, never auto-dial. No
+// call is ever logged automatically (the browser cannot know
+// the outcome) — do not fake a call-log entry; the wholesaler
+// logs the disposition manually where a notes field exists.
+// No recording anywhere (Florida is two-party consent, Fla.
+// Stat. §934.03). Both links return null when the number
+// fails the format check, so no button ever renders on a bad
+// number — and buttons render only for numbers the wholesaler
+// legitimately has (skip-traced or entered by them), never a
+// harvested number.
+export function callMyPhoneLink(phone?: string | null): string | null {
+  const check = checkPhone(phone || '');
+  if (!check.valid || !check.e164) return null;
+  return `tel:${check.e164}`;
+}
+
+export function whatsAppChatLink(phone?: string | null): string | null {
+  const check = checkPhone(phone || '');
+  if (!check.valid || !check.e164) return null;
+  return `https://wa.me/${check.e164.replace(/\D/g, '')}`;
+}
 
 // Slice 24 — comms center helpers. Every channel here is a link the
 // wholesaler taps and sends from their OWN phone/accounts (tel:, sms:,

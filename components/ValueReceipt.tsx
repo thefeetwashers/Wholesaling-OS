@@ -105,7 +105,8 @@ export default function ValueReceipt({ userId }: { userId: string }) {
         <li><strong>{money(r.fees)}</strong> in assignment fees on closed deals</li>
       </ul>
       <p style={{ fontSize: 13.5, color: '#94a3b8' }}>
-        Day 91 costs $150 a month — one closed deal covers a year of it. Subscribe from the green button and
+        Day 91 costs $150 a month ($1,800 a year) — one closed deal covers a year of it only if that
+        deal&apos;s assignment fee was at least $1,800. Subscribe from the green button and
         nothing here skips a beat; let it lapse and your records stay saved, sealed, and waiting for you.
       </p>
     </section>

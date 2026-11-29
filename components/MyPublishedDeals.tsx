@@ -35,8 +35,10 @@ import {
   type DealStatus,
   type PublishedDealWithStatus,
 } from '../lib/deal-status';
+import { deletePublishedDeal } from '../lib/published-deals';
 import DealStatusBadge from './DealStatusBadge';
 import CopyDealToOblButton from './CopyDealToOblButton';
+import PortfolioBuilder from './PortfolioBuilder';
 
 const money = (n: number | null | undefined): string =>
   n == null ? 'not provided' : `$${Math.round(n).toLocaleString()}`;
@@ -47,6 +49,13 @@ export default function MyPublishedDeals({ userId }: { userId: string }) {
   const [error, setError] = useState('');
   const [msg, setMsg] = useState('');
   const [savingId, setSavingId] = useState('');
+  // Slice 146 — per-row delete: confirmDeleteId is the deal
+  // awaiting its second tap ("Delete this deal? ... This cannot
+  // be undone."), deletingId is the deal whose delete is in
+  // flight. Edit is a link to the deal page, where the owner
+  // edit form lives.
+  const [confirmDeleteId, setConfirmDeleteId] = useState('');
+  const [deletingId, setDeletingId] = useState('');
 
   const load = async () => {
     setLoading(true);
@@ -65,8 +74,31 @@ export default function MyPublishedDeals({ userId }: { userId: string }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [userId]);
 
-  const changeStatus = async (deal: PublishedDealWithStatus, next: DealStatus) => {
-    if (!deal.id) return;
+  // Slice 146 — owner-only delete from the table. The row
+  // leaves the list only after the delete really succeeded;
+  // a refused delete keeps the row and says why. Deleting
+  // removes the deal's price history, views, responses, and
+  // offers with it (ON DELETE CASCADE — see
+  // deletePublishedDeal in lib/published-deals.ts).
+  const deleteDeal = async (deal: PublishedDealWithStatus) => {
+    if (!deal.id || deletingId === deal.id) return;
+    setMsg('');
+    setError('');
+    setDeletingId(deal.id);
+    try {
+      await deletePublishedDeal(userId, deal.id);
+      setDeals((rows) => rows.filter((r) => r.id !== deal.id));
+      setConfirmDeleteId('');
+      setMsg('Deal deleted — it no longer appears on the public deals page.');
+    } catch (e) {
+      setConfirmDeleteId('');
+      setError((e as Error)?.message || 'The deal could not be deleted.');
+    } finally {
+      setDeletingId('');
+    }
+  };
+
+  const changeStatus = async (deal: PublishedDealWithStatus, next: DealStatus) => {    if (!deal.id) return;
     setMsg('');
     setError('');
     setSavingId(deal.id);
@@ -101,6 +133,8 @@ export default function MyPublishedDeals({ userId }: { userId: string }) {
       <p style={{ fontSize: 13, color: '#94a3b8', margin: '0 0 12px' }}>
         Deals you published to the public Off-Market Deals page. Locations show the ZIP area only — no street
         address is ever shown. Change a deal&apos;s status here; Under Contract and Sold deals take no new offers.
+        Edit opens the deal page&apos;s owner edit form; Delete removes the deal from the public directory and
+        cannot be undone.
       </p>
       {loading && <p style={{ fontSize: 14, color: '#94a3b8' }}>Loading your published deals…</p>}
       {error && <p style={{ fontSize: 13, color: '#f87171' }}>{error}</p>}
@@ -121,6 +155,7 @@ export default function MyPublishedDeals({ userId }: { userId: string }) {
                 <th style={{ padding: '6px 8px', borderBottom: '1px solid #334155' }}>Status</th>
                 <th style={{ padding: '6px 8px', borderBottom: '1px solid #334155' }}>Change status</th>
                 <th style={{ padding: '6px 8px', borderBottom: '1px solid #334155' }}>Cross-post</th>
+                <th style={{ padding: '6px 8px', borderBottom: '1px solid #334155' }}>Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -156,6 +191,46 @@ export default function MyPublishedDeals({ userId }: { userId: string }) {
                   <td style={{ padding: '8px', borderBottom: '1px solid #1e293b', verticalAlign: 'top' }}>
                     <CopyDealToOblButton deal={d} />
                   </td>
+                  {/* Slice 146 — per-row owner actions. Edit opens
+                      the deal page, where the owner edit form
+                      lives; Delete asks first and only deletes
+                      on the second tap. */}
+                  <td style={{ padding: '8px', borderBottom: '1px solid #1e293b', verticalAlign: 'top' }}>
+                    <Link href={`/deals/${d.id}`} style={{ color: '#7dd3fc', marginRight: 10 }}>
+                      Edit
+                    </Link>
+                    {confirmDeleteId === d.id ? (
+                      <span>
+                        <span style={{ display: 'block', color: '#fca5a5', fontSize: 12.5, marginBottom: 4 }}>
+                          Delete this deal? It will be removed from the public directory. This cannot be undone.
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => deleteDeal(d)}
+                          disabled={deletingId === d.id}
+                          style={{ padding: '6px 10px', borderRadius: 6, border: 'none', background: '#b91c1c', color: '#fff', fontWeight: 700, cursor: 'pointer', fontSize: 12, marginRight: 6 }}
+                        >
+                          {deletingId === d.id ? 'Deleting…' : 'Yes, delete'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteId('')}
+                          disabled={deletingId === d.id}
+                          style={{ padding: '6px 10px', borderRadius: 6, border: '1px solid #475569', background: 'transparent', color: '#cbd5e1', cursor: 'pointer', fontSize: 12 }}
+                        >
+                          Cancel
+                        </button>
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteId(d.id || '')}
+                        style={{ padding: '6px 10px', borderRadius: 6, border: '1px solid #7f1d1d', background: 'transparent', color: '#fca5a5', cursor: 'pointer', fontSize: 12 }}
+                      >
+                        Delete deal
+                      </button>
+                    )}
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -171,6 +246,11 @@ export default function MyPublishedDeals({ userId }: { userId: string }) {
           Refresh list
         </button>
       )}
+      {/* Slice 144 — deal portfolios for funds: the owner bundles
+          their published deals and shares each portfolio by a
+          private link. Mounted here, where their published deals
+          are listed. */}
+      <PortfolioBuilder userId={userId} />
     </div>
   );
 }

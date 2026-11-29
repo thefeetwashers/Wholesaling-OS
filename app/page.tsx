@@ -257,7 +257,7 @@ function MarketplaceLanding() {
         </div>
         <div style={MKT_PANEL}>
           <div style={{ fontSize: 14.5, fontWeight: 700, color: '#fff' }}>How do I know a buyer is real?</div>
-          <p style={{ fontSize: 13.5, color: '#cbd5e1', margin: '8px 0 0', lineHeight: 1.6 }}>You do not take their word for it: their tier comes from the closing record the platform holds for them, and their proof of funds is labelled self-reported until you see the letter.</p>
+          <p style={{ fontSize: 13.5, color: '#cbd5e1', margin: '8px 0 0', lineHeight: 1.6 }}>You do not take their word for it: their tier comes from the closing record the platform holds for them. Proof of funds is two different things, and they are labelled differently: in your private CRM it is the buyer&rsquo;s own attestation, labelled self-reported; the public &ldquo;POF verified&rdquo; badge appears only after the operator has verified the buyer&rsquo;s document — until then there is no badge, only the attestation.</p>
         </div>
         <div style={MKT_PANEL}>
           <div style={{ fontSize: 14.5, fontWeight: 700, color: '#fff' }}>How do I report a problem?</div>
@@ -347,13 +347,29 @@ export default function Home() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [userId]);
   const [access, setAccess] = useState<ProfileAccess | null>(null);
+  // Slice 145 (audit A1) — "loading" and "no profile row" are
+  // different states and must not read the same. getProfileAccess
+  // returns null on ANY error (lib/access.ts), so a missing
+  // profiles row used to read as "still loading" forever and the
+  // lock below never fired. accessLoaded is set when the read
+  // settles either way; access === null after that means no
+  // profile row could be loaded, not "still loading".
+  const [accessLoaded, setAccessLoaded] = useState(false);
   // Slice 130 — Report a Problem modal. The button lives at the
   // foot of the sidebar; the report records the view open at the
   // time as its page context, and goes to the operator's desk in
   // the app (the app never emails).
   const [reportOpen, setReportOpen] = useState(false);
-  useEffect(() => { if (userId) { getProfileAccess(userId).then(setAccess).catch(() => {}); } }, [userId]);
+  useEffect(() => {
+    if (!userId) { setAccess(null); setAccessLoaded(false); return; }
+    setAccessLoaded(false);
+    getProfileAccess(userId).then((a) => { setAccess(a); setAccessLoaded(true); }).catch(() => { setAccessLoaded(true); });
+  }, [userId]);
   const [role, setRole] = useState<string | null>(null);
+  // Slice 145 (audit A1) — same split as access above: roleLoaded
+  // is set when the profile read settles; role === null after that
+  // means no profile row was found, not "still loading".
+  const [roleLoaded, setRoleLoaded] = useState(false);
   const [authKey, setAuthKey] = useState(0);
   const pickRole = (r: string) => {
     try { localStorage.setItem('ws_pending_role', r); } catch { /* ignore */ }
@@ -363,7 +379,11 @@ export default function Home() {
       if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
   };
-  useEffect(() => { if (userId) { loadMyProfile(userId).then((p) => setRole(p?.role ?? null)).catch(() => {}); } }, [userId]);
+  useEffect(() => {
+    if (!userId) { setRole(null); setRoleLoaded(false); return; }
+    setRoleLoaded(false);
+    loadMyProfile(userId).then((p) => { setRole(p?.role ?? null); setRoleLoaded(true); }).catch(() => { setRoleLoaded(true); });
+  }, [userId]);
   // Slice 25: the Today view reads the page-level lead list. The Leads
   // component also reports its list up (onLeads) when it mounts; this
   // direct load keeps Today correct even before the Leads view opens.
@@ -385,14 +405,25 @@ export default function Home() {
   // companies never pay, so their portals never lock for billing). The
   // owner account is exempt, and nothing locks while the profile is
   // still loading. A locked user's data stays saved and RLS-protected.
+  // Slice 145 (audit A1): the lock now requires accessLoaded — a
+  // missing profiles row (access null AFTER the read settled) is no
+  // longer mistaken for "still loading". A missing row does not lock
+  // here; it shows the no-profile notice below instead, because the
+  // lock cannot tell a lapsed trial from a row that was never made.
   const OWNER_EMAIL = 'thefeetwashers@gmail.com';
   const suspended = !!access?.admin_suspended;
-  const locked = !!userId && userEmail !== OWNER_EMAIL && access !== null &&
+  const locked = !!userId && userEmail !== OWNER_EMAIL && accessLoaded && access !== null &&
     (suspended || (role === 'wholesaler' && !hasAccess(access)));
+  // Slice 145 (audit A1): both profile reads settled and neither
+  // found a row — the account has no profiles row (pre-trigger
+  // account, or a load failure), so no role and no billing state
+  // exist to gate on. Say so plainly instead of rendering an empty
+  // dashboard that never locks and never shows wholesaler sections.
+  const noProfileRow = !!userId && accessLoaded && roleLoaded && access === null && role === null;
 
   return (
     <div>
-      <p className="ws-buildtag">WholesalingOS — Production Build, Slice 134</p>
+      <p className="ws-buildtag">WholesalingOS — Production Build, Slice 146</p>
       {/* Slice 132, Part 5 — landing nav. Join goes to /join; Sign in
           goes to #signin, exactly the way the app already reaches
           sign-in (the AuthPanel lives in the #signin block below,
@@ -450,6 +481,18 @@ export default function Home() {
         <AuthPanel key={authKey} onUser={(id, email) => { setUserId(id); setUserEmail(email); }} />
       </div>
       {userId && <div style={{ marginTop: 16, maxWidth: 520 }}><SubscribeButton userId={userId} hasAccess={hasAccess(access)} /></div>}
+      {noProfileRow && (
+        <section style={{ background: '#422006', padding: 16, borderRadius: 12, marginTop: 16 }}>
+          <h2>Your profile could not be loaded</h2>
+          <p style={{ fontSize: 14 }}>
+            No profile row was found for this account, or the profile load failed — so there is no
+            role and no trial or subscription state to show your office from. This happens for
+            accounts created before the signup trigger existed. Sign out and back in once; if this
+            still shows, contact the operator at thefeetwashers@gmail.com — do not create a second
+            account. Your data, if any, is still saved under this account.
+          </p>
+        </section>
+      )}
       {locked ? (
         <>
         <section style={{ background: '#450a0a', padding: 16, borderRadius: 12, marginTop: 16 }}>

@@ -383,15 +383,15 @@ export default function SellerPage() {
             </p>
             <div>
               <input placeholder={t.namePh} value={f.owner_name}
-                onChange={(e) => setF({ ...f, owner_name: e.target.value })} style={{ minWidth: 260 }} />
+                onChange={(e) => setF({ ...f, owner_name: e.target.value })} style={{ width: '100%', maxWidth: 260, boxSizing: 'border-box' }} />
               <input placeholder={t.phonePh} value={f.phone}
                 onChange={(e) => setF({ ...f, phone: e.target.value })} />
               <input placeholder={t.emailPh} value={f.email}
-                onChange={(e) => setF({ ...f, email: e.target.value })} style={{ minWidth: 240 }} />
+                onChange={(e) => setF({ ...f, email: e.target.value })} style={{ width: '100%', maxWidth: 240, boxSizing: 'border-box' }} />
             </div>
             <div style={{ marginTop: 6 }}>
               <input placeholder={t.addressPh} value={f.property_address}
-                onChange={(e) => setF({ ...f, property_address: e.target.value })} style={{ minWidth: 320 }} />
+                onChange={(e) => setF({ ...f, property_address: e.target.value })} style={{ width: '100%', maxWidth: 320, boxSizing: 'border-box' }} />
             </div>
             <label style={{ fontSize: 13, display: 'block', marginTop: 8 }}>
               <input type="checkbox" checked={consent}
@@ -438,7 +438,7 @@ export default function SellerPage() {
               onPick={(v) => setD2({ ...d2, timeline: v })} />
             <div style={{ marginTop: 8 }}>
               <input placeholder={t.askingPh} value={d2.asking_price}
-                onChange={(e) => setD2({ ...d2, asking_price: e.target.value })} style={{ minWidth: 220 }} />
+                onChange={(e) => setD2({ ...d2, asking_price: e.target.value })} style={{ width: '100%', maxWidth: 220, boxSizing: 'border-box' }} />
             </div>
             {/* Slice 125 — the seller picks their ideal closing day. */}
             <div style={{ marginTop: 12 }}>
@@ -446,7 +446,7 @@ export default function SellerPage() {
                 {t.closingDateLabel}
               </label>
               <input type="date" value={closingDate} min={new Date().toISOString().slice(0, 10)}
-                onChange={(e) => setClosingDate(e.target.value)} style={{ minWidth: 200 }} />
+                onChange={(e) => setClosingDate(e.target.value)} style={{ width: '100%', maxWidth: 200, boxSizing: 'border-box' }} />
               <p style={{ fontSize: 12, color: '#94a3b8', margin: '4px 0 0' }}>{t.closingDateHint}</p>
             </div>
             {/* Slice 125 — inherited-home fast lane: one tap, only the

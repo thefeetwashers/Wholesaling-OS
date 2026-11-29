@@ -11,6 +11,7 @@
 // from. Money fields are numbers or null — never defaulted.
 
 import { supabase, supabaseConfigured } from './supabase';
+import { normalizeBuyerType } from './buyer-types';
 
 export interface BuyBox {
   id?: string;
@@ -55,6 +56,28 @@ export interface BuyBox {
   condition_preferences: string[];
   strategy_preferences: string[];
   closing_timeline: string | null;
+  // Slice 142 — buyer types setup. The five buyer types are
+  // 'cash_buyer', 'investor', 'hedge_fund', 'landlord', 'builder'
+  // (the same five the legacy buyers and cash_buyers CHECKs
+  // allow after migration 20261128140000; 'investor' is a
+  // distinct label only and behaves like 'cash_buyer' for
+  // matching and blasts). Null/undefined =
+  // not set — a box from before the type column exists reads as
+  // no type, never as a guessed one.
+  buyer_type?: string | null;
+  // Slice 142 — acquisition-team contact opt-in (migration
+  // 20261128140000 adds the column, NOT NULL DEFAULT false). A
+  // hedge fund's published buy box may show an acquisition-team
+  // contact ONLY when this is true. False by default; undefined
+  // pre-migration reads as false (see the defensive reads below).
+  acquisition_contact_opt_in?: boolean;
+  // Slice 144 — fund volume criteria (migration
+  // 20261129100000 adds the column, integer NULL, > 0 when
+  // set): how many homes the fund buys in a typical month.
+  // Null/undefined = not stated — never a guessed number, never
+  // 0. Only set from the /vip form when the buyer type is
+  // 'hedge_fund'; any other form leaves the stored value alone.
+  homes_per_month?: number | null;
   created_at?: string;
   updated_at?: string;
 }
@@ -72,7 +95,21 @@ export const STRATEGY_OPTIONS = ['Fix & Flip', 'Rental', 'BRRRR', 'Wholesale', '
 export const CLOSING_TIMELINE_OPTIONS = ['7 days or less', '8-14 days', '15-30 days', '30+ days'];
 
 const BUY_BOX_SELECT =
-  'id, user_id, markets, property_types, min_price, max_price, notes, published, zip_codes, rehab_tolerance, states, email_alerts_opt_in, sms_opt_in, max_arv_pct, min_profit, condition_preferences, strategy_preferences, closing_timeline, created_at, updated_at';
+  'id, user_id, markets, property_types, min_price, max_price, notes, published, zip_codes, rehab_tolerance, states, email_alerts_opt_in, sms_opt_in, max_arv_pct, min_profit, condition_preferences, strategy_preferences, closing_timeline, buyer_type, acquisition_contact_opt_in, homes_per_month, created_at, updated_at';
+
+// The select without the four columns that land with later
+// migrations (sms_opt_in Slice 134, buyer_type +
+// acquisition_contact_opt_in Slice 142, homes_per_month Slice
+// 144) — used by the defensive retries below when a column has
+// not been applied yet.
+const BUY_BOX_SELECT_FALLBACK = BUY_BOX_SELECT.replace(', sms_opt_in', '')
+  .replace(', buyer_type', '')
+  .replace(', acquisition_contact_opt_in', '')
+  .replace(', homes_per_month', '');
+
+function withMissingColumnDefaults(box: BuyBox): BuyBox {
+  return { ...box, sms_opt_in: false, buyer_type: null, acquisition_contact_opt_in: false, homes_per_month: null };
+}
 
 export async function loadMyBuyBox(userId: string): Promise<BuyBox | null> {
   if (!supabaseConfigured || !supabase) return null;
@@ -82,19 +119,23 @@ export async function loadMyBuyBox(userId: string): Promise<BuyBox | null> {
     .eq('user_id', userId)
     .maybeSingle();
   if (error) {
-    // Defensive read (Slice 134): the sms_opt_in column lands with
-    // the Slice 134 migration; before it is applied this select
-    // errors, so retry without that column and default it false
-    // rather than failing the whole buy-box load.
-    if (/sms_opt_in/.test(error.message || '')) {
+    // Defensive read (Slice 134, extended Slices 142 + 144):
+    // the sms_opt_in column lands with the Slice 134 migration,
+    // buyer_type + acquisition_contact_opt_in with the Slice 142
+    // migration (20261128140000), and homes_per_month with the
+    // Slice 144 migration (20261129100000); before any is applied
+    // this select errors, so retry without those columns and
+    // default them (false / null) rather than failing the whole
+    // buy-box load.
+    if (/sms_opt_in|acquisition_contact_opt_in|buyer_type|homes_per_month/.test(error.message || '')) {
       const fallback = await supabase
         .from('wholesaler_buy_boxes')
-        .select(BUY_BOX_SELECT.replace(', sms_opt_in', ''))
+        .select(BUY_BOX_SELECT_FALLBACK)
         .eq('user_id', userId)
         .maybeSingle();
       if (fallback.error) throw fallback.error;
       if (!fallback.data) return null;
-      return { ...(fallback.data as unknown as BuyBox), sms_opt_in: false };
+      return withMissingColumnDefaults(fallback.data as unknown as BuyBox);
     }
     throw error;
   }
@@ -118,17 +159,19 @@ export async function loadAllPublishedBuyBoxes(): Promise<BuyBox[]> {
     .order('created_at', { ascending: false })
     .limit(200);
   if (error) {
-    // Same Slice 134 defensive read as loadMyBuyBox above: before
-    // the sms_opt_in column is applied, retry without it.
-    if (/sms_opt_in/.test(error.message || '')) {
+    // Same Slice 134 / Slice 142 / Slice 144 defensive read as
+    // loadMyBuyBox above: before the sms_opt_in / buyer_type /
+    // acquisition_contact_opt_in / homes_per_month columns are
+    // applied, retry without them.
+    if (/sms_opt_in|acquisition_contact_opt_in|buyer_type|homes_per_month/.test(error.message || '')) {
       const fallback = await supabase
         .from('wholesaler_buy_boxes')
-        .select(BUY_BOX_SELECT.replace(', sms_opt_in', ''))
+        .select(BUY_BOX_SELECT_FALLBACK)
         .eq('published', true)
         .order('created_at', { ascending: false })
         .limit(200);
       if (fallback.error) throw fallback.error;
-      return ((fallback.data || []) as unknown as BuyBox[]).map((b) => ({ ...b, sms_opt_in: false }));
+      return ((fallback.data || []) as unknown as BuyBox[]).map(withMissingColumnDefaults);
     }
     throw error;
   }
@@ -179,39 +222,100 @@ export async function saveMyBuyBox(
       'Supabase is not configured on this deployment, so the buy box was not saved. No buy box was faked.',
     );
   }
-  const { data, error } = await supabase
-    .from('wholesaler_buy_boxes')
-    .upsert(
-      {
-        user_id: userId,
-        markets: box.markets || [],
-        property_types: box.property_types || [],
-        min_price: box.min_price ?? null,
-        max_price: box.max_price ?? null,
-        notes: box.notes?.trim() || '',
-        published: box.published ?? false,
-        zip_codes: (box.zip_codes || []).map((z) => z.trim()).filter(Boolean),
-        rehab_tolerance: ['any', 'light', 'moderate', 'heavy'].includes((box.rehab_tolerance || '').trim().toLowerCase())
-          ? (box.rehab_tolerance as string).trim().toLowerCase()
-          : null,
-        states: (box.states || []).map((s) => s.trim().toUpperCase()).filter(Boolean),
-        email_alerts_opt_in: box.email_alerts_opt_in === true,
-        // Slice 134 — SMS-alert preference, false by default.
-        sms_opt_in: box.sms_opt_in === true,
-        // Slice 133 criteria — stored only when set; a non-finite
-        // number reads as empty, and a preference outside the
-        // pinned lists is dropped, never stored as junk.
-        max_arv_pct: typeof box.max_arv_pct === 'number' && Number.isFinite(box.max_arv_pct) ? box.max_arv_pct : null,
-        min_profit: typeof box.min_profit === 'number' && Number.isFinite(box.min_profit) ? box.min_profit : null,
-        condition_preferences: (box.condition_preferences || []).filter((c) => CONDITION_OPTIONS.includes(c)),
-        strategy_preferences: (box.strategy_preferences || []).filter((s) => STRATEGY_OPTIONS.includes(s)),
-        closing_timeline: CLOSING_TIMELINE_OPTIONS.includes(box.closing_timeline || '') ? (box.closing_timeline as string) : null,
-      },
-      { onConflict: 'user_id' },
-    )
-    .select(BUY_BOX_SELECT)
-    .single();
-  if (error) throw error;
+  // Slice 142 — buyer type. Only written when the caller passed
+  // a value: undefined means "this form does not set a type", so
+  // the stored value is preserved — a save from a form without
+  // the picker must never wipe a type set on /vip. null clears
+  // it (blank picker on a form that offers one). Any value
+  // outside the five pinned types is stored as null, never junk.
+  const payload: Record<string, unknown> = {
+    user_id: userId,
+    markets: box.markets || [],
+    property_types: box.property_types || [],
+    min_price: box.min_price ?? null,
+    max_price: box.max_price ?? null,
+    notes: box.notes?.trim() || '',
+    published: box.published ?? false,
+    zip_codes: (box.zip_codes || []).map((z) => z.trim()).filter(Boolean),
+    rehab_tolerance: ['any', 'light', 'moderate', 'heavy'].includes((box.rehab_tolerance || '').trim().toLowerCase())
+      ? (box.rehab_tolerance as string).trim().toLowerCase()
+      : null,
+    states: (box.states || []).map((s) => s.trim().toUpperCase()).filter(Boolean),
+    email_alerts_opt_in: box.email_alerts_opt_in === true,
+    // Slice 134 — SMS-alert preference, false by default.
+    sms_opt_in: box.sms_opt_in === true,
+    // Slice 133 criteria — stored only when set; a non-finite
+    // number reads as empty, and a preference outside the
+    // pinned lists is dropped, never stored as junk.
+    max_arv_pct: typeof box.max_arv_pct === 'number' && Number.isFinite(box.max_arv_pct) ? box.max_arv_pct : null,
+    min_profit: typeof box.min_profit === 'number' && Number.isFinite(box.min_profit) ? box.min_profit : null,
+    condition_preferences: (box.condition_preferences || []).filter((c) => CONDITION_OPTIONS.includes(c)),
+    strategy_preferences: (box.strategy_preferences || []).filter((s) => STRATEGY_OPTIONS.includes(s)),
+    closing_timeline: CLOSING_TIMELINE_OPTIONS.includes(box.closing_timeline || '') ? (box.closing_timeline as string) : null,
+  };
+  if (box.buyer_type !== undefined) {
+    payload.buyer_type = normalizeBuyerType(box.buyer_type);
+  }
+  // Slice 142 — acquisition-team contact opt-in. Same
+  // undefined-means-preserve rule as buyer_type: a form without
+  // the checkbox never wipes a flag set elsewhere; a form with
+  // it writes exactly what the box owner picked (true/false).
+  if (box.acquisition_contact_opt_in !== undefined) {
+    payload.acquisition_contact_opt_in = box.acquisition_contact_opt_in === true;
+  }
+  // Slice 144 — homes per month. Same undefined-means-preserve
+  // rule: only the /vip form for hedge funds passes it, so any
+  // other save leaves the stored value alone. A finite whole
+  // number above 0 is stored; anything else (blank, 0, negative,
+  // non-finite) stores null — the column CHECKs > 0, and a blank
+  // means "not stated", never 0.
+  if (box.homes_per_month !== undefined) {
+    const h = box.homes_per_month;
+    payload.homes_per_month =
+      typeof h === 'number' && Number.isFinite(h) && h > 0 ? Math.floor(h) : null;
+  }
+
+  const doUpsert = (body: Record<string, unknown>, select: string) =>
+    supabase
+      .from('wholesaler_buy_boxes')
+      .upsert(body, { onConflict: 'user_id' })
+      .select(select)
+      .single();
+
+  let { data, error } = await doUpsert(payload, BUY_BOX_SELECT);
+  if (error && /buyer_type|acquisition_contact_opt_in|homes_per_month/.test(error.message || '')) {
+    // Slice 142 — pre-migration the buyer_type /
+    // acquisition_contact_opt_in columns do not exist yet, so an
+    // upsert naming either fails. Retry the upsert without both
+    // (and without them in the returning select) so the rest of
+    // the box still saves; the returned row reads buyer_type
+    // null and the flag false, and the calling form says so
+    // honestly instead of pretending they were stored.
+    // Slice 144 — same for homes_per_month (migration
+    // 20261129100000): dropped from the retry the same way.
+    const { buyer_type: _dropped, acquisition_contact_opt_in: _droppedOptIn, homes_per_month: _droppedHomes, ...bodyWithoutNewCols } = payload;
+    ({ data, error } = await doUpsert(bodyWithoutNewCols, BUY_BOX_SELECT_FALLBACK));
+    if (!error && data) return withMissingColumnDefaults(data as unknown as BuyBox);
+  }
+  if (error) {
+    // Slice 142 — the returning select above names
+    // acquisition_contact_opt_in (and buyer_type when the upsert
+    // itself went through): before migration 20261128140000 is
+    // applied that select errors, so re-read the saved row
+    // without those columns instead of reporting a save that
+    // actually worked as a failure.
+    if (/acquisition_contact_opt_in|buyer_type|homes_per_month/.test(error.message || '')) {
+      const retry = await supabase
+        .from('wholesaler_buy_boxes')
+        .select(BUY_BOX_SELECT_FALLBACK)
+        .eq('user_id', userId)
+        .maybeSingle();
+      if (retry.error) throw retry.error;
+      if (!retry.data) throw new Error('The buy box was not saved — nothing was written.');
+      return withMissingColumnDefaults(retry.data as unknown as BuyBox);
+    }
+    throw error;
+  }
   if (!data) throw new Error('The buy box was not saved — nothing was written.');
-  return data as BuyBox;
+  return data as unknown as BuyBox;
 }

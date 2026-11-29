@@ -40,6 +40,7 @@ import {
   type DistressedRow,
   type NolaViolationDetail,
 } from '../lib/distressed-feeds';
+import { callMyPhoneLink, whatsAppChatLink } from '../lib/comms';
 
 const ROW_LIMIT = 25;
 
@@ -107,6 +108,7 @@ export default function DistressedFinder() {
   const [savingKey, setSavingKey] = useState('');
   const [savedKeys, setSavedKeys] = useState<Record<string, boolean>>({});
   const [savedContacts, setSavedContacts] = useState<Record<string, { phone: string; email: string }>>({});
+  const [cachedLeads, setCachedLeads] = useState<Lead[] | null>(null);
   const [expandedKey, setExpandedKey] = useState('');
   const [nolaDetail, setNolaDetail] = useState<Record<string, NolaViolationDetail[]>>({});
   const [nolaBusy, setNolaBusy] = useState('');
@@ -147,28 +149,41 @@ export default function DistressedFinder() {
     load(feedById(id));
   }
 
+  // Slice 145 — the wholesaler's lead list is loaded ONCE and
+  // cached for the session, then reused for every save tap's
+  // dedupe check (buildDistressLeads matches new rows against
+  // this list). The old code re-fetched the whole list on every
+  // tap. After a successful save the inserted rows are appended
+  // to the cache, so a second tap on another row still dedupes
+  // against what was just saved — no re-fetch. The cache is
+  // per-page-load only: a lead added elsewhere (another tab, the
+  // CSV importer) is not in it until the page reloads, and the
+  // dedupe then falls back to what the importer reports.
+  async function getCachedLeads(user: string): Promise<Lead[]> {
+    if (cachedLeads !== null) return cachedLeads;
+    const leads = (await loadLeads(user)) || [];
+    setCachedLeads(leads);
+    return leads;
+  }
+
   // After a save, read the matching lead back so any skip-traced
   // phone/email already saved on it shows in the table and in the
   // CSV export. Right after a save both are normally empty — the
   // Finder never invents contact details; they arrive only from
-  // the wholesaler's own skip trace on the lead.
-  async function refreshSavedContact(user: string, row: DistressedRow, key: string) {
-    try {
-      const leads = (await loadLeads(user)) || [];
-      const match = leads.find((l: Lead) => {
-        if (row.caseNumber && (l.notes || '').includes(`Case ${row.caseNumber}`)) return true;
-        if (row.address && (l.property_address || '').trim().toLowerCase() === row.address.trim().toLowerCase()) return true;
-        return false;
-      });
-      if (match) {
-        setSavedContacts((prev) => ({
-          ...prev,
-          [key]: { phone: match.owner_phone || '', email: match.owner_email || '' },
-        }));
-      }
-    } catch {
-      // The save already succeeded; a failed contact re-read is
-      // not an error worth surfacing.
+  // the wholesaler's own skip trace on the lead. Reads the
+  // caller-supplied list (the cache, just appended with the saved
+  // rows) — no re-fetch per save.
+  function refreshSavedContact(leads: Lead[], row: DistressedRow, key: string) {
+    const match = leads.find((l: Lead) => {
+      if (row.caseNumber && (l.notes || '').includes(`Case ${row.caseNumber}`)) return true;
+      if (row.address && (l.property_address || '').trim().toLowerCase() === row.address.trim().toLowerCase()) return true;
+      return false;
+    });
+    if (match) {
+      setSavedContacts((prev) => ({
+        ...prev,
+        [key]: { phone: match.owner_phone || '', email: match.owner_email || '' },
+      }));
     }
   }
 
@@ -181,7 +196,9 @@ export default function DistressedFinder() {
     setSavingKey(key);
     setSaveMsg('');
     try {
-      const existing = (await loadLeads(userId)) || [];
+      // Dedupe against the CACHED lead list (loaded once per
+      // page load — see getCachedLeads), not a fresh full fetch.
+      const existing = await getCachedLeads(userId);
       const f = feedById(row.feedId);
       const today = new Date().toISOString().slice(0, 10);
       const description = row.violationIsProxy
@@ -229,10 +246,16 @@ export default function DistressedFinder() {
       }
       if (outcome.inserted > 0) {
         setSavedKeys((prev) => ({ ...prev, [key]: true }));
+        // Keep the cache honest: the rows just saved are now in
+        // the pipeline, so later taps dedupe against them. The
+        // appended list is passed straight to the contact
+        // re-read — no second fetch.
+        const updatedCache = [...existing, ...toInsert];
+        setCachedLeads(updatedCache);
         setSaveMsg(
           `Saved to your leads with the code-violation tag${addressNeeded > 0 ? ' — flagged address needed (case number only; next step: clerk case lookup → appraiser mailing address)' : ''}.${outcome.error ? ` Note: ${outcome.error}` : ''}`
         );
-        await refreshSavedContact(userId, row, key);
+        refreshSavedContact(updatedCache, row, key);
       } else {
         setSaveMsg(`The save did not go through: ${outcome.error || 'unknown error — nothing was added.'}`);
       }
@@ -433,13 +456,18 @@ export default function DistressedFinder() {
               {rows.map((r, i) => {
                 const key = rowKey(r.feedId, i);
                 const contact = savedContacts[key];
+                // Slice 143 — free call links for this row's saved
+                // phone (null when there is none or it is badly
+                // formed, so no button renders then).
+                const telLink = callMyPhoneLink(contact?.phone);
+                const waLink = whatsAppChatLink(contact?.phone);
                 const expanded = expandedKey === key;
                 return (
                   <tr key={key} style={{ borderBottom: '1px solid #e2e8f0', verticalAlign: 'top' }}>
                     <td style={{ padding: 8, whiteSpace: 'nowrap', fontWeight: 600 }}>
                       {r.caseNumber || '—'}
-                      {r.feedId === 'kansas-city' && (
-                        <div style={{ fontSize: 11, fontWeight: 400, color: '#cbd5e1' }}>No case number in this feed&apos;s verified fields.</div>
+                      {r.feedId === 'kansas-city' && !r.caseNumber && (
+                        <div style={{ fontSize: 11, fontWeight: 400, color: '#cbd5e1' }}>No case number on this feed row.</div>
                       )}
                     </td>
                     <td style={{ padding: 8 }}>
@@ -518,6 +546,21 @@ export default function DistressedFinder() {
                           {contact.phone ? `📞 ${contact.phone}` : ''}
                           {contact.phone && contact.email ? ' · ' : ''}
                           {contact.email ? `✉️ ${contact.email}` : ''}
+                        </div>
+                      )}
+                      {/* Slice 143 — free call buttons for this
+                          row's saved phone. "Call (my phone)"
+                          dials from the wholesaler's own phone,
+                          free under their plan; WhatsApp opens
+                          the chat — the call starts from the call
+                          icon inside WhatsApp. No call is ever
+                          logged automatically. */}
+                      {telLink && (
+                        <div style={{ fontSize: 11, marginTop: 4, display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+                          <a href={telLink} title="Dials from your own phone — free under your unlimited-minutes plan. The platform makes no call and pays nothing.">📞 Call (my phone)</a>
+                          {waLink && (
+                            <a href={waLink} target="_blank" rel="noreferrer" title="Opens the WhatsApp chat — tap the call icon inside WhatsApp for a free call.">WhatsApp</a>
+                          )}
                         </div>
                       )}
                     </td>

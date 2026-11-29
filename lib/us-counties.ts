@@ -48,13 +48,18 @@
 // filter is a name list, so each name appears once per state —
 // the county and the same-named city are the same market label.
 //
-// Territories gap (UI only, honest, not silent): the DATASET now
-// covers all 5 territories (PR 78, GU 1, VI 3, AS 5, MP 4),
-// but the app's states multi-select is 50 states + DC only —
-// so PR, GU, VI, AS, MP have data here but no state option to
-// pick them yet. Add a state option first, then the list
-// follows. The helpers below return [] for any code with no
-// loaded list, and the UI says 'counties not loaded yet'.
+// Territories (UI, resolved Slice 145): the DATASET covers all 5
+// territories (PR 78, GU 1, VI 3, AS 5, MP 4), and the app's
+// states multi-select DOES offer them — US_STATES below includes
+// PR/GU/VI/AS/MP and components/StateCountyFilter.tsx renders
+// every code in US_STATES in both its multi-select and its
+// single-select (verified in code Nov 29, 2026), and
+// lib/my-states.ts lists all five as well. The old note saying
+// the multi-select was 50 states + DC only was stale and is
+// corrected here: pick a territory code and its county list
+// follows, exactly like a state. The helpers below return [] for
+// any code with no loaded list, and the UI says 'counties not
+// loaded yet'.
 //
 // No buyer, deal, price, or count data lives here — county names
 // only, from public-domain federal sources.
@@ -76,7 +81,7 @@ export const US_STATES: string[] = ['AL', 'AK', 'AZ', 'AR', 'CA', 'CO', 'CT', 'D
 // FLORIDA_COUNTIES list (see header) — every other entry is
 // Gazetteer-derived, territories TIGERweb-derived.
 export const US_COUNTIES_BY_STATE: Record<string, string[]> = {
-  "AK": ["Aleutians East", "Aleutians West", "Anchorage", "Bethel", "Bristol Bay", "Chugach", "Copper River", "Denali", "Dillingham", "Fairbanks North Star", "Haines", "Hoonah-Angoon", "Juneau City and", "Kenai Peninsula", "Ketchikan Gateway", "Kodiak Island", "Kusilvak", "Lake and Peninsula", "Matanuska-Susitna", "Nome", "North Slope", "Northwest Arctic", "Petersburg", "Prince of Wales-Hyder", "Sitka City and", "Skagway", "Southeast Fairbanks", "Wrangell City and", "Yakutat City and", "Yukon-Koyukuk"],
+  "AK": ["Aleutians East", "Aleutians West", "Anchorage", "Bethel", "Bristol Bay", "Chugach", "Copper River", "Denali", "Dillingham", "Fairbanks North Star", "Haines", "Hoonah-Angoon", "Juneau", "Kenai Peninsula", "Ketchikan Gateway", "Kodiak Island", "Kusilvak", "Lake and Peninsula", "Matanuska-Susitna", "Nome", "North Slope", "Northwest Arctic", "Petersburg", "Prince of Wales-Hyder", "Sitka", "Skagway", "Southeast Fairbanks", "Wrangell", "Yakutat", "Yukon-Koyukuk"],
   "AL": ["Autauga", "Baldwin", "Barbour", "Bibb", "Blount", "Bullock", "Butler", "Calhoun", "Chambers", "Cherokee", "Chilton", "Choctaw", "Clarke", "Clay", "Cleburne", "Coffee", "Colbert", "Conecuh", "Coosa", "Covington", "Crenshaw", "Cullman", "Dale", "Dallas", "DeKalb", "Elmore", "Escambia", "Etowah", "Fayette", "Franklin", "Geneva", "Greene", "Hale", "Henry", "Houston", "Jackson", "Jefferson", "Lamar", "Lauderdale", "Lawrence", "Lee", "Limestone", "Lowndes", "Macon", "Madison", "Marengo", "Marion", "Marshall", "Mobile", "Monroe", "Montgomery", "Morgan", "Perry", "Pickens", "Pike", "Randolph", "Russell", "Shelby", "St. Clair", "Sumter", "Talladega", "Tallapoosa", "Tuscaloosa", "Walker", "Washington", "Wilcox", "Winston"],
   "AR": ["Arkansas", "Ashley", "Baxter", "Benton", "Boone", "Bradley", "Calhoun", "Carroll", "Chicot", "Clark", "Clay", "Cleburne", "Cleveland", "Columbia", "Conway", "Craighead", "Crawford", "Crittenden", "Cross", "Dallas", "Desha", "Drew", "Faulkner", "Franklin", "Fulton", "Garland", "Grant", "Greene", "Hempstead", "Hot Spring", "Howard", "Independence", "Izard", "Jackson", "Jefferson", "Johnson", "Lafayette", "Lawrence", "Lee", "Lincoln", "Little River", "Logan", "Lonoke", "Madison", "Marion", "Miller", "Mississippi", "Monroe", "Montgomery", "Nevada", "Newton", "Ouachita", "Perry", "Phillips", "Pike", "Poinsett", "Polk", "Pope", "Prairie", "Pulaski", "Randolph", "Saline", "Scott", "Searcy", "Sebastian", "Sevier", "Sharp", "St. Francis", "Stone", "Union", "Van Buren", "Washington", "White", "Woodruff", "Yell"],
   "AS": ["Eastern", "Manu'a", "Rose", "Swains", "Western"],

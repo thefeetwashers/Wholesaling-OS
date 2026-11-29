@@ -125,13 +125,32 @@ export default function SmsInbox({ userId }: { userId: string }) {
     return convos;
   }, [messages]);
 
+  // Slice 145 — quick replies go through the gated
+  // dispatcher path (invokeSendBuyerBlast), never an ungated
+  // one: the dispatcher re-checks opt-out, DNC leads, the
+  // blocklist, and the consent basis server-side at send time
+  // before anything goes out. The client re-checks the
+  // opted-out set it already holds first (a stale reply box
+  // must not send to a number that opted out since the page
+  // loaded), and a dispatcher SKIP is reported as not sent —
+  // never as sent — with the dispatcher's reason when it gives
+  // one.
   async function sendReply(to: string) {
     const body = (drafts[to] || '').trim();
     if (!body || replyBusy[to]) return;
+    if (isOptedOutPhone(to, optedOut)) {
+      setReplyResult((cur) => ({ ...cur, [to]: 'Not sent — this number opted out. Replies are closed for it.' }));
+      return;
+    }
     setReplyBusy((cur) => ({ ...cur, [to]: true }));
     setReplyResult((cur) => ({ ...cur, [to]: '' }));
     const res = await invokeSendBuyerBlast({ channel: 'sms', to, to_number: to, body });
-    if (res.ok) {
+    if (res.ok && (res.skipped ?? 0) > 0 && (res.sent ?? 0) === 0) {
+      const d = (res.data && typeof res.data === 'object' ? res.data : {}) as { results?: unknown };
+      const first = Array.isArray(d.results) ? (d.results[0] as { reason?: unknown }) : null;
+      const reason = first && typeof first.reason === 'string' && first.reason ? first.reason : 'the dispatcher skipped this number (opted out / do-not-contact / blocklisted / no consent on file).';
+      setReplyResult((cur) => ({ ...cur, [to]: `Not sent: ${reason}` }));
+    } else if (res.ok) {
       setDrafts((cur) => ({ ...cur, [to]: '' }));
       setReplyResult((cur) => ({ ...cur, [to]: `Sent to ${to}.` }));
     } else {
@@ -147,6 +166,8 @@ export default function SmsInbox({ userId }: { userId: string }) {
       <h2>SMS Inbox — two-way texts on your own number</h2>
       <p style={{ fontSize: 13, color: '#94a3b8' }}>
         Texts sent and received through your own SMS provider land here, newest conversation first.
+        WhatsApp messages appear here with a WhatsApp label once the WhatsApp channel is connected
+        — nothing is shown as WhatsApp until a real WhatsApp message arrives.
         New arrivals appear live when the connection is open. Bodies render as plain text — links
         and code in a message never run here.
       </p>
@@ -166,6 +187,7 @@ export default function SmsInbox({ userId }: { userId: string }) {
           <li>Telnyx — on the number&apos;s Messaging Profile, set the inbound webhook URL to the URL above.</li>
           <li>TextBee — point your TextBee gateway&apos;s receive webhook at the URL above.</li>
           <li>httpSMS — in the phone app, set the webhook URL to the URL above.</li>
+          <li>WhatsApp — inbound WhatsApp is not wired to this inbox yet. WhatsApp messages arrive through your Meta app&apos;s webhook once the platform owner connects it; nothing here claims WhatsApp inbound works until it does.</li>
         </ul>
         <p style={{ margin: '8px 0' }}>
           US carriers require 10DLC registration for application-to-person texts — register your
@@ -185,6 +207,12 @@ export default function SmsInbox({ userId }: { userId: string }) {
       ) : (
         conversations.map((convo) => {
           const isOut = isOptedOutPhone(convo.counterpart, optedOut);
+          // Slice 143 — the latest message's channel decides the
+          // reply note below: a WhatsApp conversation is replied
+          // to as SMS (the reply path is SMS only — see
+          // sendReply), and the UI says so instead of implying
+          // a WhatsApp reply.
+          const latestChannel = convo.messages[convo.messages.length - 1]?.channel;
           return (
             <div key={convo.counterpart} style={{ border: '1px solid #334155', borderRadius: 10, padding: 12, marginBottom: 12 }}>
               <p style={{ fontSize: 13.5, margin: '0 0 8px' }}>
@@ -196,7 +224,16 @@ export default function SmsInbox({ userId }: { userId: string }) {
                 {convo.messages.map((m) => (
                   <li key={m.id} style={{ fontSize: 13, background: '#0f172a', borderRadius: 8, padding: 10, marginBottom: 6 }}>
                     <div style={{ fontSize: 12, color: '#94a3b8', marginBottom: 4 }}>
-                      {m.direction === 'inbound' ? 'Inbound' : 'Outbound'} · from {m.from_number} · to {m.to_number}
+                      {m.direction === 'inbound' ? 'Inbound' : 'Outbound'}
+                      {/* Slice 143 — channel label, shown only
+                          when the row carries one (the channel
+                          column is NOT in the Slice 143 migration
+                          as written — see lib/sms.ts; rows without
+                          it show no label, never a guessed
+                          channel). Rendered as React text, like
+                          every other field here. */}
+                      {m.channel ? ` · ${m.channel === 'whatsapp' ? 'WhatsApp' : m.channel === 'sms' ? 'SMS' : m.channel}` : ''}
+                      {' · '}from {m.from_number} · to {m.to_number}
                       {m.provider ? ` · ${m.provider}` : ''}
                       {m.status ? ` · ${m.status}` : ''}
                       {' · '}
@@ -213,6 +250,11 @@ export default function SmsInbox({ userId }: { userId: string }) {
                 </p>
               ) : (
                 <>
+                  {latestChannel === 'whatsapp' && (
+                    <p style={{ fontSize: 12, color: '#94a3b8', margin: '0 0 8px' }}>
+                      Last message arrived on WhatsApp — this reply sends as SMS on your SMS provider, not as WhatsApp.
+                    </p>
+                  )}
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
                     <input
                       placeholder={`Reply to ${convo.counterpart}…`}

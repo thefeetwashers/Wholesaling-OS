@@ -19,8 +19,10 @@ import { logSentOutreach } from '../lib/outreach';
 //
 // Until the owner connects the accounts, GET /api/send reports both
 // channels off and this panel says so plainly instead of pretending.
-// (Slice 136: the provider settings store does not exist yet, so the
-// panel always shows the not-connected state today.)
+// (Slice 145: the provider settings store EXISTS since Slice 134 —
+// what is missing is the transport: /api/send answers "not
+// connected" and sends nothing until a real provider key is saved
+// in it. The old "store is not built yet" line was stale.)
 
 export default function InAppSend({ userId, lead, merged, tplKey }: {
   userId: string;
@@ -58,7 +60,8 @@ export default function InAppSend({ userId, lead, merged, tplKey }: {
         <strong>Sending from inside the app isn't connected yet.</strong> It runs on your own accounts —
         Twilio for texts (with A2P registration) and your own email provider — connected in your
         provider settings, never through a shared operator account and never in the app. The provider
-        settings store is not built yet, so nothing can send from inside the app today. Until then, the
+        settings store exists — what is missing is the transport: until a real key is saved there,
+        /api/send answers that sending is not connected and nothing sends from inside the app. Until then, the
         channels above open your own phone and mail apps, which is the same message from the same you.
       </p>
     );

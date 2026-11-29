@@ -25,3 +25,21 @@ export const SCRIPT_TEMPLATES: ScriptTemplate[] = [
 export function mergeTemplate(body: string, vars: Record<string, string>): string {
   return body.replace(/\{(name|you|biz|city|address)\}/g, (m, k) => vars[k] || m);
 }
+
+// Slice 145 — strip merge fields that were never filled in
+// ({you} / {name} / {address} / {city} / {biz}) from a merged
+// script before it is previewed, copied, or sent — the same
+// job the probate modals' cleanPlaceholders does for their
+// own templates. A leftover "{name}" in a text a seller
+// receives reads as a broken mail-merge, never as a name.
+// The cleanup is generic: drop the token, tidy the space
+// before sentence punctuation it leaves behind, collapse
+// blank runs, trim.
+export function stripUnfilledMergeFields(text: string): string {
+  return (text || '')
+    .replace(/\{(name|you|biz|city|address)\}/g, '')
+    .replace(/ +([,.?!])/g, '$1')
+    .replace(/[ \t]{2,}/g, ' ')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}

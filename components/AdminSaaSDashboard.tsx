@@ -16,6 +16,15 @@
 // exempt, cannot change"). Billing itself is NOT done here —
 // Stripe is not configured yet (founder researching providers);
 // the "billing" note in the README lists the owner steps.
+//
+// Slice 145 (audit minor): plan_status 'active' means the
+// platform record says active — it does NOT prove a payment
+// cleared (Stripe is not connected, and payment is not verified
+// in-app). MRR sums only stored monthly_rate values: a row with
+// no rate stored contributes nothing and shows "not set", never
+// an invented $150. changeStatus updates the platform record
+// only — it does not change Stripe — and re-reads the row after
+// the write, surfacing a mismatch instead of assuming success.
 
 'use client';
 
@@ -85,13 +94,21 @@ export default function AdminSaaSDashboard() {
   const kpis = useMemo(() => {
     const trialing = rows.filter((r) => r.plan_status === 'trialing');
     const active = rows.filter((r) => r.plan_status === 'active');
-    const rate = (r: SaaSRow) => (typeof r.monthly_rate === 'number' ? r.monthly_rate : 150);
+    // Slice 145 (audit minor) — no rate fallback: a row with no
+    // stored monthly_rate contributes nothing to MRR and shows
+    // "not set" in the table. Inventing $150 here would assert a
+    // price nobody stored.
+    const rate = (r: SaaSRow) => (typeof r.monthly_rate === 'number' ? r.monthly_rate : null);
+    const sumRates = (rs: SaaSRow[]) => rs.reduce((sum, r) => sum + (rate(r) ?? 0), 0);
+    const missingRate = (rs: SaaSRow[]) => rs.filter((r) => rate(r) == null).length;
     return {
       total: rows.length,
       trialing: trialing.length,
       active: active.length,
-      activeMrr: active.reduce((sum, r) => sum + rate(r), 0),
-      pipelineTrialMrr: trialing.reduce((sum, r) => sum + rate(r), 0),
+      activeMrr: sumRates(active),
+      activeMissingRate: missingRate(active),
+      pipelineTrialMrr: sumRates(trialing),
+      trialMissingRate: missingRate(trialing),
     };
   }, [rows]);
 
@@ -105,13 +122,32 @@ export default function AdminSaaSDashboard() {
       return;
     }
     setSavingId(row.id);
+    setErrorMessage('');
     try {
       if (!supabase) throw new Error('Supabase is not configured on this deployment.');
+      // Slice 145 (audit minor): this updates the platform record
+      // only — it does not change Stripe. The write is verified
+      // by re-reading the row: if the stored status is not what
+      // was asked for, the dashboard says so instead of showing
+      // the change as done.
       const { error } = await supabase
         .from('saas_subscriptions')
         .update({ plan_status: nextStatus })
         .eq('id', row.id);
       if (error) throw error;
+      const { data: back, error: backError } = await supabase
+        .from('saas_subscriptions')
+        .select('plan_status')
+        .eq('id', row.id)
+        .maybeSingle();
+      if (backError) throw backError;
+      const saved = (back as { plan_status?: string } | null)?.plan_status;
+      if (saved !== nextStatus) {
+        setErrorMessage(
+          `The plan change did not stick — the row still reads "${saved ?? 'unknown'}". The platform record was not updated; this change does not touch Stripe either way.`
+        );
+        return;
+      }
       setRows((prev) => prev.map((r) => (r.id === row.id ? { ...r, plan_status: nextStatus } : r)));
     } catch (err) {
       setErrorMessage(err instanceof Error ? err.message : 'Could not update the plan status.');
@@ -135,7 +171,8 @@ export default function AdminSaaSDashboard() {
       <p style={{ fontSize: 13, color: '#cbd5e1', marginTop: 0 }}>
         Every wholesaler on the platform, their trial, and their plan. All numbers below come from real
         subscription rows — there are no sample accounts. Billing itself is not live yet: no Stripe account
-        exists, and no money is collected here.
+        exists, and no money is collected here. Changing a plan below updates the platform record only —
+        it does not change Stripe.
       </p>
       {errorMessage && (
         <div style={{ background: '#fef2f2', color: '#0f172a', border: '1px solid #fca5a5', borderRadius: 8, padding: '10px 12px', fontSize: 13, marginBottom: 16 }}>
@@ -146,9 +183,9 @@ export default function AdminSaaSDashboard() {
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 12, marginBottom: 16 }}>
         {kpiCard('Total wholesalers', String(kpis.total), 'subscription rows')}
         {kpiCard('Trialing', String(kpis.trialing), 'in their 90-day free trial')}
-        {kpiCard('Active', String(kpis.active), 'paying $150/mo')}
-        {kpiCard('Active MRR', `$${kpis.activeMrr.toLocaleString()}`, 'monthly recurring revenue')}
-        {kpiCard('Pipeline trial MRR', `$${kpis.pipelineTrialMrr.toLocaleString()}`, 'if every trial converts')}
+        {kpiCard('Active', String(kpis.active), 'plan_status active — payment is not verified in-app')}
+        {kpiCard('Active MRR', `$${kpis.activeMrr.toLocaleString()}`, `sum of stored monthly rates for active plans${kpis.activeMissingRate > 0 ? ` — ${kpis.activeMissingRate} rate${kpis.activeMissingRate === 1 ? '' : 's'} not set` : ''}`)}
+        {kpiCard('Pipeline trial MRR', `$${kpis.pipelineTrialMrr.toLocaleString()}`, `if every trial converts, at stored rates${kpis.trialMissingRate > 0 ? ` — ${kpis.trialMissingRate} rate${kpis.trialMissingRate === 1 ? '' : 's'} not set` : ''}`)}
       </div>
 
       {rows.length === 0 ? (
@@ -241,7 +278,7 @@ export default function AdminSaaSDashboard() {
                             : 'expired'
                         : '—'}
                     </td>
-                    <td style={{ padding: '10px 12px' }}>${typeof row.monthly_rate === 'number' ? row.monthly_rate : 150}/mo</td>
+                    <td style={{ padding: '10px 12px' }}>{typeof row.monthly_rate === 'number' ? `$${row.monthly_rate}/mo` : 'not set'}</td>
                     <td style={{ padding: '10px 12px', fontSize: 12, color: '#64748b' }}>
                       {row.stripe_subscription_id ? 'connected' : 'not connected'}
                     </td>

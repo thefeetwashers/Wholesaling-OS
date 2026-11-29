@@ -37,7 +37,10 @@ import { useEffect, useState } from 'react';
 import { supabase, supabaseConfigured } from '../../lib/supabase';
 import { loadMyBuyerProfile, saveMyBuyerProfile } from '../../lib/buyer-profile';
 import { loadMyBuyBox, saveMyBuyBox, CONDITION_OPTIONS, STRATEGY_OPTIONS, CLOSING_TIMELINE_OPTIONS } from '../../lib/buy-box';
-import { findMatchingDeals, type DealSummary, type BuyBoxForMatching } from '../../lib/match-buy-box';
+import { BUYER_TYPES, normalizeBuyerType, PENDING_BUYER_TYPE_KEY } from '../../lib/buyer-types';
+import { findMatchingDeals, isEmptyBuyBox, type DealSummary, type BuyBoxForMatching } from '../../lib/match-buy-box';
+import { fetchFundReadyMap } from '../../lib/fund-ready';
+import FundReadyBadge from '../../components/FundReadyBadge';
 import StateCountyFilter from '../../components/StateCountyFilter';
 import ProofOfFundsUpload from '../../components/ProofOfFundsUpload';
 
@@ -77,6 +80,18 @@ export default function VipPortal() {
   const [condPrefs, setCondPrefs] = useState<string[]>([]);
   const [stratPrefs, setStratPrefs] = useState<string[]>([]);
   const [closingTimeline, setClosingTimeline] = useState('');
+  // Slice 142 — buyer type. Blank by default: no type is
+  // pre-selected, and blank stays blank (no type stated).
+  const [buyerType, setBuyerType] = useState('');
+  // Slice 142 — acquisition-team contact opt-in (hedge funds
+  // only). False by default: nobody is contactable unless they
+  // explicitly opt in. The checkbox shows only when the picked
+  // type is 'hedge_fund'.
+  const [acquisitionOptIn, setAcquisitionOptIn] = useState(false);
+  // Slice 144 — fund volume criteria: homes per month (the fund's
+  // own number, empty by default). Shown only when the picked
+  // type is 'hedge_fund'; saved via saveMyBuyBox.
+  const [homesPerMonth, setHomesPerMonth] = useState('');
   const [notes, setNotes] = useState('');
   const [published, setPublished] = useState(false);
   const [savedPublished, setSavedPublished] = useState(false);
@@ -90,6 +105,29 @@ export default function VipPortal() {
   const [banner, setBanner] = useState('');
   const [saving, setSaving] = useState(false);
   const [matches, setMatches] = useState<DealSummary[] | null>(null);
+  // Slice 145 — whether the SAVED box that produced these matches
+  // is empty (no criterion set). An empty box matches all deals,
+  // so the matches heading labels it honestly instead of letting
+  // the count read as a match. Set wherever matches are computed.
+  const [boxEmpty, setBoxEmpty] = useState(false);
+  // Slice 144 — fund-ready (all five flags true) by deal id, for
+  // the fund matched feed below. Empty pre-migration: no badge
+  // renders, never a wrong one.
+  const [fundReady, setFundReady] = useState<Record<string, boolean>>({});
+
+  // Slice 144 — fund-ready badges for the matched feed. Only
+  // loaded when the signed-in buyer is a hedge fund; any other
+  // buyer type (or no type) loads nothing and renders nothing
+  // about the feed.
+  useEffect(() => {
+    if (buyerType !== 'hedge_fund' || !matches || matches.length === 0) {
+      setFundReady({});
+      return;
+    }
+    fetchFundReadyMap(matches.map((d) => d.id))
+      .then((map) => setFundReady(Object.fromEntries(map)))
+      .catch(() => setFundReady({}));
+  }, [matches, buyerType]);
 
   useEffect(() => {
     if (!supabaseConfigured || !supabase) { setAuthChecked(true); setLoading(false); return; }
@@ -119,6 +157,12 @@ export default function VipPortal() {
             setSavedPublished(box.published === true);
             setEmailAlerts(box.email_alerts_opt_in === true);
             setSmsOptIn(box.sms_opt_in === true);
+            // Slice 142 — acquisition opt-in from the saved box;
+            // false when unset (never a guessed opt-in).
+            setAcquisitionOptIn(box.acquisition_contact_opt_in === true);
+            // Slice 144 — homes per month from the saved box;
+            // blank when unset (never a guessed number).
+            setHomesPerMonth(box.homes_per_month != null ? String(box.homes_per_month) : '');
             setMaxArvPct(box.max_arv_pct != null ? String(box.max_arv_pct) : '');
             setMinProfit(box.min_profit != null ? String(box.min_profit) : '');
             setCondPrefs(box.condition_preferences || []);
@@ -141,8 +185,24 @@ export default function VipPortal() {
               closing_timeline: box.closing_timeline || null,
             };
             findMatchingDeals(forMatching).then(setMatches).catch(() => setMatches([]));
+            setBoxEmpty(isEmptyBuyBox(forMatching));
           } else {
             setMatches([]);
+          }
+          // Slice 142 — buyer type: the saved box wins; otherwise
+          // a type picked on /join (stashed in localStorage) prefills
+          // the picker once. The stash is consumed (removed) either
+          // way, so a stale pick never resurfaces. A missing or
+          // invalid value reads as blank — never a guessed type.
+          const savedType = normalizeBuyerType(box?.buyer_type);
+          if (savedType) {
+            setBuyerType(savedType);
+          } else {
+            try {
+              const pendingType = normalizeBuyerType(localStorage.getItem(PENDING_BUYER_TYPE_KEY));
+              if (pendingType) setBuyerType(pendingType);
+              localStorage.removeItem(PENDING_BUYER_TYPE_KEY);
+            } catch { /* no storage — picker stays blank */ }
           }
         })
         .catch((e) => setLoadError(e instanceof Error ? e.message : 'Could not load your profile.'))
@@ -162,6 +222,11 @@ export default function VipPortal() {
         contact_phone: contactPhone,
         contact_private: contactPrivate,
       });
+      const requestedType = buyerType || null;
+      // Slice 144 — homes per month is written only for hedge
+      // funds: any other type leaves the stored value untouched
+      // (saveMyBuyBox's undefined-means-preserve rule).
+      const requestedHomes = buyerType === 'hedge_fund' ? numOrNull(homesPerMonth) : null;
       const box = await saveMyBuyBox(userId, {
         markets,
         property_types: propTypes,
@@ -179,10 +244,36 @@ export default function VipPortal() {
         condition_preferences: condPrefs,
         strategy_preferences: stratPrefs,
         closing_timeline: closingTimeline || null,
+        // Slice 142 — buyer type, saved to
+        // wholesaler_buy_boxes.buyer_type via saveMyBuyBox. Blank
+        // saves as null (no type stated). The acquisition opt-in
+        // is written only for hedge funds: any other type leaves
+        // the stored flag untouched (the directory only shows a
+        // contact for hedge funds anyway).
+        buyer_type: requestedType,
+        acquisition_contact_opt_in: buyerType === 'hedge_fund' ? acquisitionOptIn : undefined,
+        homes_per_month: buyerType === 'hedge_fund' ? requestedHomes : undefined,
       });
       setHasSaved(true);
       setSavedPublished(box.published === true);
-      setBanner('VIP profile saved.');
+      // The picker reflects what was actually stored: pre-migration
+      // the type is not stored yet, so it reads back blank and the
+      // banner says so honestly.
+      setBuyerType(box.buyer_type || '');
+      setAcquisitionOptIn(box.acquisition_contact_opt_in === true);
+      // Slice 144 — homes per month reflects what was actually
+      // stored; pre-migration it reads back blank and the banner
+      // says so honestly.
+      setHomesPerMonth(box.homes_per_month != null ? String(box.homes_per_month) : '');
+      setBanner(
+        requestedType && !box.buyer_type
+          ? 'VIP profile saved — but your buyer type was not stored yet (the buyer-type update has not been applied). Set it again after the update.'
+          : buyerType === 'hedge_fund' && acquisitionOptIn && !box.acquisition_contact_opt_in
+            ? 'VIP profile saved — but your acquisition-team opt-in was not stored yet (the buyer-type update has not been applied). Set it again after the update.'
+            : buyerType === 'hedge_fund' && requestedHomes != null && box.homes_per_month == null
+              ? 'VIP profile saved — but your homes-per-month was not stored yet (the Slice 144 update has not been applied). Set it again after the update.'
+              : 'VIP profile saved.',
+      );
       const forMatching: BuyBoxForMatching = {
         user_id: userId,
         markets: box.markets || [],
@@ -199,6 +290,7 @@ export default function VipPortal() {
         closing_timeline: box.closing_timeline || null,
       };
       findMatchingDeals(forMatching).then(setMatches).catch(() => setMatches([]));
+      setBoxEmpty(isEmptyBuyBox(forMatching));
     } catch (e) {
       setBanner(e instanceof Error ? e.message : 'Could not save your profile.');
     } finally {
@@ -256,6 +348,37 @@ export default function VipPortal() {
           </label>
 
           <h2 style={{ fontSize: 16, margin: '0 0 10px' }}>Your buy box — what you buy</h2>
+          {/* Slice 142 — buyer type picker: all five types with
+              their one-line descriptions. Blank stays blank (no
+              type stated, never a guessed one). Saved to
+              wholesaler_buy_boxes.buyer_type. */}
+          <label style={labelStyle}>Buyer type
+            <select style={inputStyle} value={buyerType} onChange={(e) => setBuyerType(e.target.value)}>
+              <option value="">No type selected</option>
+              {BUYER_TYPES.map((t) => <option key={t.value} value={t.value}>{t.label} — {t.description}</option>)}
+            </select>
+            <span style={{ fontSize: 12, color: '#94a3b8' }}>What kind of buyer you are. Empty means no type stated.</span>
+          </label>
+          {/* Slice 142 — acquisition-team contact opt-in, hedge
+              funds only. Shown only when the picked type is
+              'hedge_fund': opting in is the only way your contact
+              appears in the public directory, and it appears
+              there only on your published buy box. */}
+          {buyerType === 'hedge_fund' && (
+            <label style={{ display: 'flex', gap: 8, fontSize: 13, marginBottom: 14, alignItems: 'center' }}>
+              <input type="checkbox" checked={acquisitionOptIn} onChange={(e) => setAcquisitionOptIn(e.target.checked)} />
+              Show my acquisition-team contact on my published buy box
+            </label>
+          )}
+          {/* Slice 144 — fund volume criteria: homes per month.
+              Hedge funds only; blank by default, never pre-filled.
+              Saved to wholesaler_buy_boxes.homes_per_month. */}
+          {buyerType === 'hedge_fund' && (
+            <label style={labelStyle}>Homes per month
+              <input style={inputStyle} value={homesPerMonth} onChange={(e) => setHomesPerMonth(e.target.value)} placeholder="" inputMode="numeric" />
+              <span style={{ fontSize: 12, color: '#94a3b8' }}>How many homes your fund buys in a typical month. Empty means not stated.</span>
+            </label>
+          )}
           {/* Slice 133 — state-linked markets: the Market list
               follows the picked State(s) (Census county data,
               lib/us-counties.ts). No longer Florida-only. */}
@@ -331,6 +454,14 @@ export default function VipPortal() {
             <input type="checkbox" checked={published} onChange={(e) => setPublished(e.target.checked)} />
             Publish my buy box
           </label>
+          {/* Slice 146 — what opting in does, stated plainly, before
+              the box: email only here (this page has no SMS toggle —
+              the saved SMS preference is preserved on save, never
+              offered). Qualified as not live yet: no email provider
+              is connected, so nothing is sent today. */}
+          <p style={{ fontSize: 13, color: '#cbd5e1', margin: '0 0 8px' }}>
+            You get an email when a matching deal publishes. One tap to stop. Not live yet — nothing is sent today.
+          </p>
           <label style={{ display: 'flex', gap: 8, fontSize: 13, marginBottom: 10, alignItems: 'flex-start' }}>
             <input type="checkbox" checked={emailAlerts} onChange={(e) => setEmailAlerts(e.target.checked)} style={{ marginTop: 2 }} />
             <span>
@@ -362,6 +493,12 @@ export default function VipPortal() {
           {userId && <ProofOfFundsUpload userId={userId} />}
 
           <h2 style={{ fontSize: 16, margin: '20px 0 8px' }}>Published deals matching your buy box</h2>
+          {boxEmpty && matches !== null && matches.length > 0 && (
+            <p style={{ fontSize: 13, color: '#fbbf24', margin: '0 0 10px' }}>
+              Empty buy box = no constraints — it matches all deals. Add markets, a price range, or
+              property types above to narrow it to what you actually buy.
+            </p>
+          )}
           {matches === null ? (
             <p style={{ fontSize: 13, color: '#94a3b8' }}>Loading matches…</p>
           ) : matches.length === 0 ? (
@@ -378,6 +515,52 @@ export default function VipPortal() {
                 </li>
               ))}
             </ul>
+          )}
+
+          {/* Slice 144 — private matched feed for hedge funds.
+              Renders ONLY when the signed-in buyer's buy box has
+              buyer_type 'hedge_fund'. Same matches as above
+              (computed on read via findMatchingDeals), each card
+              showing ONLY public-safe fields — city/state/ZIP,
+              price, property type, fund-ready badge. NEVER seller
+              contact, NEVER a street address: those stay behind
+              the mutual-opt-in contact reveal (Slices 132/133,
+              untouched). No type, or any other type, renders
+              nothing about this feed. */}
+          {buyerType === 'hedge_fund' && (
+            <>
+              <h2 style={{ fontSize: 16, margin: '20px 0 8px' }}>Your matched deals</h2>
+              <p style={{ fontSize: 13, color: '#94a3b8', margin: '0 0 10px' }}>
+                Deals matched to your buy box, in the app only — funds never receive deal blasts, texts,
+                or emails.
+              </p>
+              {matches === null ? (
+                <p style={{ fontSize: 13, color: '#94a3b8' }}>Loading matches…</p>
+              ) : matches.length === 0 ? (
+                <p style={{ fontSize: 13, color: '#94a3b8' }}>No published deals match your buy box yet.</p>
+              ) : (
+                <ul style={{ listStyle: 'none', padding: 0, margin: 0 }}>
+                  {matches.map((d) => (
+                    <li key={d.id} style={{ background: '#1e293b', border: '1px solid #334155', borderRadius: 8, padding: 12, marginBottom: 8, fontSize: 13 }}>
+                      <strong>
+                        {[d.city, d.state].filter(Boolean).join(', ') || 'Property'}
+                        {d.zip ? ` ${d.zip}` : ''}
+                      </strong>
+                      {d.property_type ? ` · ${d.property_type}` : ''}
+                      <br />
+                      <span style={{ color: '#cbd5e1' }}>
+                        {d.asking_price != null ? `Asking $${Number(d.asking_price).toLocaleString()}` : 'Asking price not provided'}
+                        {d.arv_high != null || d.arv_low != null
+                          ? ` · Est. ARV ${d.arv_low != null && d.arv_high != null ? `$${Number(d.arv_low).toLocaleString()}–$${Number(d.arv_high).toLocaleString()}` : `$${Number(d.arv_low ?? d.arv_high).toLocaleString()}`}`
+                          : ''}
+                        {d.condition ? ` · ${d.condition}` : ''}
+                      </span>
+                      <FundReadyBadge fundReady={fundReady[d.id] === true} />
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </>
           )}
         </section>
       )}

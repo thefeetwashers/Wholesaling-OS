@@ -34,6 +34,9 @@ export default function MoneyScoreboard({ userId }: { userId: string | null }) {
   const [msg, setMsg] = useState('');
   const [letterFor, setLetterFor] = useState<string | null>(null);
   const [landBoxes, setLandBoxes] = useState(0);
+  // Slice 145 (audit A19) — a failed land buy-box load is an
+  // error state, not a silent 0: the count is unknown, never zero.
+  const [landBoxesFailed, setLandBoxesFailed] = useState(false);
   const [checked, setChecked] = useState<Record<string, boolean>>({});
 
   const [dealId, setDealId] = useState('');
@@ -56,7 +59,7 @@ export default function MoneyScoreboard({ userId }: { userId: string | null }) {
     loadDeals(userId).then((rows) => { if (rows) setDeals(rows); }).catch(() => {});
     loadAllPublishedBuyBoxes()
       .then((boxes) => setLandBoxes(boxes.filter((b) => b.property_types.some((t) => t.toLowerCase().includes('land'))).length))
-      .catch(() => {});
+      .catch(() => { setLandBoxesFailed(true); });
     refresh();
     try { setChecked(JSON.parse(localStorage.getItem('ws_plan_checks') || '{}')); } catch { /* ignore */ }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -180,9 +183,16 @@ export default function MoneyScoreboard({ userId }: { userId: string | null }) {
 
       <h3>Playbook — vacant land to builders</h3>
       <div style={{ fontSize: 13 }}>
-        <p>
-          Published buyer demand for land right now: <strong>{landBoxes} buy box{landBoxes === 1 ? '' : 'es'}</strong> asking for land.
-        </p>
+        {landBoxesFailed ? (
+          <p style={{ color: '#fca5a5' }}>
+            Published buyer demand for land could not be counted just now — the number is unknown,
+            not zero. Check your connection and reload the page to try again.
+          </p>
+        ) : (
+          <p>
+            Published buyer demand for land right now: <strong>{landBoxes} buy box{landBoxes === 1 ? '' : 'es'}</strong> asking for land.
+          </p>
+        )}
         <ol>
           <li>Source: tax-delinquent and code-violation lists plus Driving for Dollars pins on empty lots.</li>
           <li>Verify zoning and buildability at the county appraiser / GIS link in the Counties section — never guess a lot is buildable.</li>

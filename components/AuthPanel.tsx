@@ -47,8 +47,13 @@ export default function AuthPanel({ onUser }: { onUser: (id: string | null, emai
     // any page is stashed as ws_ref; here it is resolved once and
     // written to this profile's referred_by — only while still empty,
     // and never to yourself. Best-effort: signup never fails over it.
+    // Slice 145 (audit A25): /join stashes ?ref= under a DIFFERENT
+    // key, ws_invite_ref, and nothing read it — invite-link
+    // registrations got no attribution at all. Consume it here too
+    // (ws_ref first, then ws_invite_ref); both keys are cleared
+    // after one attempt so a stale slug is never reused.
     try {
-      const ref = localStorage.getItem('ws_ref');
+      const ref = localStorage.getItem('ws_ref') || localStorage.getItem('ws_invite_ref');
       if (ref) {
         const { data } = await supabase.rpc('public_referrer_id', { p_slug: ref });
         const rid = (Array.isArray(data) ? data[0] : data) as string | null;
@@ -56,6 +61,7 @@ export default function AuthPanel({ onUser }: { onUser: (id: string | null, emai
           await supabase.from('profiles').update({ referred_by: rid }).eq('id', id).is('referred_by', null);
         }
         localStorage.removeItem('ws_ref');
+        localStorage.removeItem('ws_invite_ref');
       }
     } catch { /* attribution skipped; nothing else depends on it */ }
   };

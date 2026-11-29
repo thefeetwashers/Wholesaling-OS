@@ -55,6 +55,12 @@ export async function loadDisbursements(userId: string): Promise<Disbursement[]>
 
 export async function saveDisbursement(userId: string, d: Disbursement): Promise<void> {
   if (!supabaseConfigured || !supabase) return;
+  // Slice 145 (audit minor) — a disbursement must be a positive
+  // amount. The DB CHECK is Worker A's; this is the app-side
+  // guard, so a negative or zero amount never reaches the insert.
+  if (!Number.isFinite(d.amount) || d.amount <= 0) {
+    throw new Error('Enter a disbursement amount above $0 — a zero or negative amount is never saved.');
+  }
   const { error } = await supabase.from('disbursements').insert({ owner_id: userId, ...d });
   if (error) throw error;
 }

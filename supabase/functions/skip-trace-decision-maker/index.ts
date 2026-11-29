@@ -17,9 +17,12 @@
 // WHOLESALER (getProviderKey below), never from a single global
 // secret. The per-wholesaler settings store (wholesaler_provider_settings)
 // EXISTS since Slice 137 (migration 20261117160000, applied Nov 17, 2026)
-// — and the BatchData key column (batchdata_api_key) now exists
-// too, via Slice 134 migration 20261119140000.
-// Keys in that store are plain TEXT, never claimed “encrypted”. No
+// — and the BatchData key column (batchdata_api_key_encrypted)
+// now exists too, via Slice 143 migration 20261129090000
+// (encrypted at rest, AES-256-GCM — Slice 134's plain-TEXT
+// column was dropped by that migration).
+// Keys in that store are AES-256-GCM ciphertext in *_encrypted
+// columns, never plain text. No
 // provider is chosen yet, nothing is to be set up yet. Until a provider
 // is chosen and the lead's owner enters a key, this function
 // returns mode 'not_configured' and writes NOTHING. Do NOT wire a
@@ -77,13 +80,111 @@ const OPERATOR_EMAIL = "thefeetwashers@gmail.com";
 const BATCHDATA_SKIP_TRACE_URL = "https://api.batchdata.com/api/v3/property/skip-trace";
 const BATCHDATA_LIVE_ENABLED = false;
 
+// --- AES-256-GCM secret decryption (Slice 143) ------------------
+// VERBATIM COPY of the decrypt half of lib/msg-crypto.ts
+// (Worker A, Slice 143). Edge Functions cannot import from
+// lib/, so the decrypt logic is carried here in full — do not
+// change it here without changing lib/msg-crypto.ts too.
+// Format: key = SHA-256 of the MSG_ENCRYPTION_KEY env var;
+// stored value = base64(iv 12 bytes || ciphertext || tag 16
+// bytes). decryptSecret FAILS CLOSED: it throws when the key
+// is absent, the value is malformed, or decryption fails.
+// Callers treat a throw as "this provider is not keyed" —
+// never as a reason to read a plain-text secret column, fall
+// back to a shared key, or log the value. No secret is ever
+// logged.
+function readEnvVar(name: string): string | undefined {
+  const g = globalThis as {
+    Deno?: { env?: { get?: (n: string) => string | undefined } };
+    process?: { env?: Record<string, string | undefined> };
+  };
+  const fromDeno = g.Deno?.env?.get?.(name);
+  if (fromDeno !== undefined) return fromDeno;
+  return g.process?.env?.[name];
+}
+
+async function deriveKey(): Promise<CryptoKey> {
+  const cryptoObj = globalThis.crypto;
+  if (!cryptoObj?.subtle) {
+    throw new Error(
+      "msg-crypto: Web Crypto (crypto.subtle) is not available in this runtime — cannot encrypt or decrypt a provider secret.",
+    );
+  }
+  const keyString = readEnvVar("MSG_ENCRYPTION_KEY");
+  if (keyString === undefined || keyString.trim() === "") {
+    throw new Error(
+      "msg-crypto: MSG_ENCRYPTION_KEY is not set — refusing to save or read a provider secret. Set it as a Vercel env var (Next.js) or a Supabase secret (Edge Functions). No secret was stored or returned.",
+    );
+  }
+  const digest = await cryptoObj.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(keyString),
+  );
+  return cryptoObj.subtle.importKey("raw", digest, { name: "AES-GCM", length: 256 }, false, [
+    "encrypt",
+    "decrypt",
+  ]);
+}
+
+function base64ToBytes(b64: string): Uint8Array {
+  const binary = atob(b64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return bytes;
+}
+
+async function decryptSecret(enc: string): Promise<string> {
+  if (typeof enc !== "string" || enc.trim() === "") {
+    throw new Error("msg-crypto: decryptSecret expects a non-empty ciphertext string.");
+  }
+  const key = await deriveKey();
+  let bytes: Uint8Array;
+  try {
+    bytes = base64ToBytes(enc.trim());
+  } catch {
+    throw new Error("msg-crypto: stored provider secret is not valid base64 — refusing to decrypt.");
+  }
+  if (bytes.length < 28) {
+    throw new Error("msg-crypto: stored provider secret is too short to be a valid ciphertext — refusing to decrypt.");
+  }
+  const iv = bytes.slice(0, 12);
+  const ciphertext = bytes.slice(12);
+  let plaintext: ArrayBuffer;
+  try {
+    plaintext = await globalThis.crypto.subtle.decrypt({ name: "AES-GCM", iv }, key, ciphertext);
+  } catch {
+    throw new Error(
+      "msg-crypto: failed to decrypt provider secret — wrong MSG_ENCRYPTION_KEY, or the stored value was changed. No plaintext was returned.",
+    );
+  }
+  return new TextDecoder().decode(plaintext);
+}
+
+// Decrypt one stored secret, or null when it cannot be
+// decrypted (missing key, malformed value, wrong key). Never
+// throws, never logs the value — the caller treats null as
+// "not keyed".
+async function decryptOrNull(enc: string | null): Promise<string | null> {
+  if (!enc) return null;
+  try {
+    const plain = await decryptSecret(enc);
+    return plain.trim() ? plain.trim() : null;
+  } catch {
+    return null;
+  }
+}
+
 // BYOK key lookup (founder decision, Nov 16, 2026): the provider
 // key resolves PER WHOLESALER, from that wholesaler's own settings
 // — never from one global secret shared across offices. The
 // settings store (wholesaler_provider_settings) exists since Slice 137,
-// and the batchdata_api_key column exists since Slice 134
-// (migration 20261119140000) — so this returns null only when the
-// lead's owner has not entered a key. A failed read (including "table does
+// and the encrypted BatchData key column
+// (batchdata_api_key_encrypted) exists since Slice 143
+// (migration 20261129090000) — the old plain-text column no
+// longer exists — so this returns null only when the lead's owner
+// has not entered a key. A failed read (including "table does
 // not exist") is a null, not a crash — the caller then gets
 // mode 'not_configured' and nothing is written. The key belongs to
 // the LEAD'S owner (the wholesaler whose account pays for the
@@ -95,12 +196,12 @@ async function getProviderKey(
   try {
     const { data, error } = await admin
       .from("wholesaler_provider_settings")
-      .select("batchdata_api_key")
+      .select("batchdata_api_key_encrypted")
       .eq("user_id", ownerUserId)
       .maybeSingle();
     if (error || !data) return null;
-    const key = (data as { batchdata_api_key?: unknown }).batchdata_api_key;
-    return typeof key === "string" && key.trim() ? key.trim() : null;
+    const key = (data as { batchdata_api_key_encrypted?: unknown }).batchdata_api_key_encrypted;
+    return typeof key === "string" ? await decryptOrNull(key) : null;
   } catch {
     return null;
   }

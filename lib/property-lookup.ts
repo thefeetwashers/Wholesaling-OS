@@ -58,81 +58,85 @@ export interface PropertyLookupResult {
 export interface FloridaCountyEntry {
   name: string;
   code: number;
-  // Census county FIPS (state 12 + county). Only the ten the build
-  // brief verified are filled in; the rest are null — never guessed.
-  // A null here does NOT block an address lookup: the Census
-  // geocoder returns the county FIPS itself for any address.
+  // Census county FIPS (state 12 + county). ALL 67 verified Nov
+  // 29, 2026 against the U.S. Census Bureau 2020 county codes
+  // file for Florida (st12_fl_cou2020.txt — STATEFP 12 +
+  // COUNTYFP per county); the 10 the build brief had verified
+  // earlier match that file exactly, and the other 57 were filled
+  // from it, never guessed or computed. A null here does NOT block
+  // an address lookup: the Census geocoder returns the county
+  // FIPS itself for any address.
   fips: string | null;
 }
 
 export const FLORIDA_COUNTIES: FloridaCountyEntry[] = [
-  { name: 'Alachua', code: 1, fips: null },
-  { name: 'Baker', code: 2, fips: null },
-  { name: 'Bay', code: 3, fips: null },
-  { name: 'Bradford', code: 4, fips: null },
-  { name: 'Brevard', code: 5, fips: null },
+  { name: 'Alachua', code: 1, fips: '12001' },
+  { name: 'Baker', code: 2, fips: '12003' },
+  { name: 'Bay', code: 3, fips: '12005' },
+  { name: 'Bradford', code: 4, fips: '12007' },
+  { name: 'Brevard', code: 5, fips: '12009' },
   { name: 'Broward', code: 6, fips: '12011' },
-  { name: 'Calhoun', code: 7, fips: null },
+  { name: 'Calhoun', code: 7, fips: '12013' },
   { name: 'Charlotte', code: 8, fips: '12015' },
-  { name: 'Citrus', code: 9, fips: null },
-  { name: 'Clay', code: 10, fips: null },
-  { name: 'Collier', code: 11, fips: null },
-  { name: 'Columbia', code: 12, fips: null },
+  { name: 'Citrus', code: 9, fips: '12017' },
+  { name: 'Clay', code: 10, fips: '12019' },
+  { name: 'Collier', code: 11, fips: '12021' },
+  { name: 'Columbia', code: 12, fips: '12023' },
   { name: 'Miami-Dade', code: 13, fips: '12086' },
-  { name: 'DeSoto', code: 14, fips: null },
-  { name: 'Dixie', code: 15, fips: null },
-  { name: 'Duval', code: 16, fips: null },
-  { name: 'Escambia', code: 17, fips: null },
-  { name: 'Flagler', code: 18, fips: null },
-  { name: 'Franklin', code: 19, fips: null },
-  { name: 'Gadsden', code: 20, fips: null },
-  { name: 'Gilchrist', code: 21, fips: null },
-  { name: 'Glades', code: 22, fips: null },
-  { name: 'Gulf', code: 23, fips: null },
-  { name: 'Hamilton', code: 24, fips: null },
-  { name: 'Hardee', code: 25, fips: null },
-  { name: 'Hendry', code: 26, fips: null },
-  { name: 'Hernando', code: 27, fips: null },
-  { name: 'Highlands', code: 28, fips: null },
+  { name: 'DeSoto', code: 14, fips: '12027' },
+  { name: 'Dixie', code: 15, fips: '12029' },
+  { name: 'Duval', code: 16, fips: '12031' },
+  { name: 'Escambia', code: 17, fips: '12033' },
+  { name: 'Flagler', code: 18, fips: '12035' },
+  { name: 'Franklin', code: 19, fips: '12037' },
+  { name: 'Gadsden', code: 20, fips: '12039' },
+  { name: 'Gilchrist', code: 21, fips: '12041' },
+  { name: 'Glades', code: 22, fips: '12043' },
+  { name: 'Gulf', code: 23, fips: '12045' },
+  { name: 'Hamilton', code: 24, fips: '12047' },
+  { name: 'Hardee', code: 25, fips: '12049' },
+  { name: 'Hendry', code: 26, fips: '12051' },
+  { name: 'Hernando', code: 27, fips: '12053' },
+  { name: 'Highlands', code: 28, fips: '12055' },
   { name: 'Hillsborough', code: 29, fips: '12057' },
-  { name: 'Holmes', code: 30, fips: null },
+  { name: 'Holmes', code: 30, fips: '12059' },
   { name: 'Indian River', code: 31, fips: '12061' },
-  { name: 'Jackson', code: 32, fips: null },
-  { name: 'Jefferson', code: 33, fips: null },
-  { name: 'Lafayette', code: 34, fips: null },
-  { name: 'Lake', code: 35, fips: null },
+  { name: 'Jackson', code: 32, fips: '12063' },
+  { name: 'Jefferson', code: 33, fips: '12065' },
+  { name: 'Lafayette', code: 34, fips: '12067' },
+  { name: 'Lake', code: 35, fips: '12069' },
   { name: 'Lee', code: 36, fips: '12071' },
-  { name: 'Leon', code: 37, fips: null },
-  { name: 'Levy', code: 38, fips: null },
-  { name: 'Liberty', code: 39, fips: null },
-  { name: 'Madison', code: 40, fips: null },
-  { name: 'Manatee', code: 41, fips: null },
-  { name: 'Marion', code: 42, fips: null },
+  { name: 'Leon', code: 37, fips: '12073' },
+  { name: 'Levy', code: 38, fips: '12075' },
+  { name: 'Liberty', code: 39, fips: '12077' },
+  { name: 'Madison', code: 40, fips: '12079' },
+  { name: 'Manatee', code: 41, fips: '12081' },
+  { name: 'Marion', code: 42, fips: '12083' },
   { name: 'Martin', code: 43, fips: '12085' },
-  { name: 'Monroe', code: 44, fips: null },
-  { name: 'Nassau', code: 45, fips: null },
-  { name: 'Okaloosa', code: 46, fips: null },
-  { name: 'Okeechobee', code: 47, fips: null },
+  { name: 'Monroe', code: 44, fips: '12087' },
+  { name: 'Nassau', code: 45, fips: '12089' },
+  { name: 'Okaloosa', code: 46, fips: '12091' },
+  { name: 'Okeechobee', code: 47, fips: '12093' },
   { name: 'Orange', code: 48, fips: '12095' },
-  { name: 'Osceola', code: 49, fips: null },
+  { name: 'Osceola', code: 49, fips: '12097' },
   { name: 'Palm Beach', code: 50, fips: '12099' },
-  { name: 'Pasco', code: 51, fips: null },
-  { name: 'Pinellas', code: 52, fips: null },
-  { name: 'Polk', code: 53, fips: null },
-  { name: 'Putnam', code: 54, fips: null },
-  { name: 'St. Johns', code: 55, fips: null },
+  { name: 'Pasco', code: 51, fips: '12101' },
+  { name: 'Pinellas', code: 52, fips: '12103' },
+  { name: 'Polk', code: 53, fips: '12105' },
+  { name: 'Putnam', code: 54, fips: '12107' },
+  { name: 'St. Johns', code: 55, fips: '12109' },
   { name: 'St. Lucie', code: 56, fips: '12111' },
-  { name: 'Santa Rosa', code: 57, fips: null },
-  { name: 'Sarasota', code: 58, fips: null },
-  { name: 'Seminole', code: 59, fips: null },
-  { name: 'Sumter', code: 60, fips: null },
-  { name: 'Suwannee', code: 61, fips: null },
-  { name: 'Taylor', code: 62, fips: null },
-  { name: 'Union', code: 63, fips: null },
-  { name: 'Volusia', code: 64, fips: null },
-  { name: 'Wakulla', code: 65, fips: null },
-  { name: 'Walton', code: 66, fips: null },
-  { name: 'Washington', code: 67, fips: null },
+  { name: 'Santa Rosa', code: 57, fips: '12113' },
+  { name: 'Sarasota', code: 58, fips: '12115' },
+  { name: 'Seminole', code: 59, fips: '12117' },
+  { name: 'Sumter', code: 60, fips: '12119' },
+  { name: 'Suwannee', code: 61, fips: '12121' },
+  { name: 'Taylor', code: 62, fips: '12123' },
+  { name: 'Union', code: 63, fips: '12125' },
+  { name: 'Volusia', code: 64, fips: '12127' },
+  { name: 'Wakulla', code: 65, fips: '12129' },
+  { name: 'Walton', code: 66, fips: '12131' },
+  { name: 'Washington', code: 67, fips: '12133' },
 ];
 
 export function countyByCode(code: number): FloridaCountyEntry | undefined {
@@ -173,8 +177,17 @@ export const FL_CADASTRAL_QUERY_URL =
   'https://services9.arcgis.com/Gh9awoU677aKree0/arcgis/rest/services/Florida_Statewide_Cadastral/FeatureServer/0/query';
 
 export const FL_CADASTRAL_OUT_FIELDS = [
-  'PARCEL_ID', 'OWN_NAME', 'OWN_ADDR1', 'PHY_ADDR1', 'JV', 'CO_NO', 'DOR_UC', 'ACT_YR_BLT', 'LND_VAL',
+  'PARCEL_ID', 'OWN_NAME', 'OWN_ADDR1', 'OWN_ADDR2', 'OWN_CITY', 'OWN_STATE', 'OWN_STATE_', 'OWN_ZIPCD',
+  'PHY_ADDR1', 'JV', 'CO_NO', 'DOR_UC', 'ACT_YR_BLT', 'LND_VAL',
 ].join(',');
+// Slice 145 — the mailing city/state/ZIP were missing here even
+// though the enricher already requests them (lib/parcel-enrich.ts
+// PARCEL_ENRICH_OUT_FIELDS: OWN_ADDR2, OWN_CITY, OWN_STATE,
+// OWN_STATE_, OWN_ZIPCD — same field names, same service).
+// OWN_STATE_ is the spelling some layers carry; mapCadastralFeature
+// below prefers it and falls back to OWN_STATE, exactly like the
+// enricher does. Without these fields the Mode B result could not
+// carry a mailing city/state/ZIP at all.
 
 // Slice 126 — the roll's CO_NO is NOT the DOR county code: it is
 // the DOR code + 10, uniformly. Verified live against the real
@@ -264,6 +277,13 @@ export function mapCadastralFeature(attrs: Record<string, unknown>): PropertyLoo
   const jv = n(attrs.JV);
   const lnd = n(attrs.LND_VAL);
   const yr = n(attrs.ACT_YR_BLT);
+  // Slice 145 — mailing city/state/ZIP, now that the out-fields
+  // request them (see FL_CADASTRAL_OUT_FIELDS). Mailing street
+  // joins both address lines; state prefers OWN_STATE_ with an
+  // OWN_STATE fallback (same as the enricher); ZIP is cut to 5
+  // digits, same as the enricher.
+  const mailingStreet = [s(attrs.OWN_ADDR1).trim(), s(attrs.OWN_ADDR2).trim()].filter(Boolean).join(' ');
+  const mailingZipRaw = s(attrs.OWN_ZIPCD).trim();
   return {
     source: 'fl_cadastral',
     address,
@@ -272,7 +292,10 @@ export function mapCadastralFeature(attrs: Record<string, unknown>): PropertyLoo
     countyCode: county?.code,
     parcelId,
     ownerName: s(attrs.OWN_NAME).trim() || undefined,
-    mailingAddress: s(attrs.OWN_ADDR1).trim() || undefined,
+    mailingAddress: mailingStreet || undefined,
+    mailingCity: s(attrs.OWN_CITY).trim() || undefined,
+    mailingState: (s(attrs.OWN_STATE_).trim() || s(attrs.OWN_STATE).trim()) || undefined,
+    mailingZip: mailingZipRaw ? mailingZipRaw.slice(0, 5) : undefined,
     justValue: jv,
     landValue: lnd,
     dorUseCode: s(attrs.DOR_UC).trim() || undefined,

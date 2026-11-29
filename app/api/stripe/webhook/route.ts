@@ -104,10 +104,11 @@ export async function POST(req: Request) {
   const supabase = createClient(supabaseUrl, serviceKey);
   const obj = event.data.object as unknown as Record<string, unknown>;
 
-  // profiles keeps the raw Stripe status, exactly as the previous
-  // version did (no CHECK constrains profiles.subscription_status
-  // in this repo). The saas_subscriptions write is the one that
-  // must stay inside its four-value CHECK.
+  // profiles keeps the MAPPED Stripe status (trialing / active /
+  // past_due / canceled) — the live profiles.subscription_status
+  // CHECK (trialing, active, past_due, canceled, expired) rejects
+  // raw Stripe statuses such as unpaid / incomplete, so an unmapped
+  // status is logged and profiles is left untouched.
   const setProfile = async (customerId: string, status: string) => {
     await supabase.from('profiles').update({ subscription_status: status, stripe_customer_id: customerId }).eq('stripe_customer_id', customerId);
   };
@@ -172,6 +173,22 @@ export async function POST(req: Request) {
     return data?.is_founder_exempt === true;
   };
 
+  // Slice 145 (audit A16) — exemption by Stripe customer id, via
+  // profiles. When resolveUserId returns null the userId-based
+  // check below has no user to test, so a founder row linked only
+  // by stripe_customer_id would still have been written by
+  // setProfile. Resolve it here first; on any read error fail
+  // closed to exempt (skip the write), matching isExemptByUserId.
+  const isExemptByStripeCustomerId = async (customerId: string): Promise<boolean> => {
+    const { data: prof, error: profErr } = await supabase.from('profiles').select('id').eq('stripe_customer_id', customerId).maybeSingle();
+    if (profErr) {
+      console.error('[stripe-webhook] is_founder_exempt read by stripe_customer_id failed — failing closed to exempt, write skipped:', profErr.message);
+      return true;
+    }
+    if (!prof?.id) return false;
+    return isExemptByUserId(prof.id as string);
+  };
+
   // trial_ends_at is NOT NULL: only include it when Stripe reports
   // a trial end — never write null into it.
   const trialEndPatch = (sub: Stripe.Subscription): Pick<SaasPatch, 'trial_ends_at'> =>
@@ -231,7 +248,14 @@ export async function POST(req: Request) {
       } else {
         console.warn('[stripe-webhook] subscription event with no resolvable user — skipped, no row invented.', { subscriptionId: sub.id, status: sub.status });
       }
-      if (typeof sub.customer === 'string' && !exempt) await setProfile(sub.customer, sub.status);
+      // Slice 145 (audit A16): setProfile is skipped when no user
+      // resolved (nothing to link), when the status is unmapped
+      // (profiles would reject it under its CHECK), and when the
+      // customer id itself belongs to an exempt row — the userId-based
+      // check above cannot see that case.
+      if (mapped && typeof sub.customer === 'string' && userId && !exempt && !(await isExemptByStripeCustomerId(sub.customer))) {
+        await setProfile(sub.customer, mapped);
+      }
     } else if (event.type === 'customer.subscription.deleted') {
       const sub = obj as unknown as Stripe.Subscription;
       const patch: SaasPatch = { stripe_subscription_id: sub.id, plan_status: 'canceled', ...trialEndPatch(sub) };
@@ -249,7 +273,12 @@ export async function POST(req: Request) {
       } else {
         console.warn('[stripe-webhook] subscription.deleted with no resolvable user — skipped, no row invented.', { subscriptionId: sub.id });
       }
-      if (typeof sub.customer === 'string' && !exempt) await setProfile(sub.customer, 'canceled');
+      // Slice 145 (audit A16): same gate as the created/updated
+      // branch — skip setProfile when no user resolved or the
+      // customer id belongs to an exempt row.
+      if (typeof sub.customer === 'string' && userId && !exempt && !(await isExemptByStripeCustomerId(sub.customer))) {
+        await setProfile(sub.customer, 'canceled');
+      }
     } else if (event.type === 'invoice.payment_failed') {
       // A failed payment means past_due on the row that already
       // carries this subscription id. Update-only: no row, no write.

@@ -60,8 +60,9 @@ export default function CharterPage() {
           Your records are portable because they were always yours. Your leads export to CSV from inside
           the office; your tax-season export assembles your closed deals and disbursements for your own
           books; your photos, letters, and contracts are generated from your data, in the open formats you
-          printed them in. If you leave, your office stays sealed and kept for at least twelve months —
-          and if you return inside that window, it reopens exactly as you left it. A platform confident in
+          printed them in. If you leave, your office stays sealed and kept — there is no deletion
+          mechanism in the platform, so a lapsed office is kept by inaction rather than by a
+          retention timer — and if you return, it reopens exactly as you left it. A platform confident in
           its machinery does not need your data as a hostage.
         </p>
 

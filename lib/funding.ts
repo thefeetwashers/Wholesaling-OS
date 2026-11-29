@@ -304,6 +304,13 @@ export async function setFundingRequestStatus(
     note?: string;
   }
 ): Promise<void> {
+  // Slice 145 (audit minor) — allowed-value validation against
+  // FUNDING_STATUSES (the same set the funding_requests CHECK
+  // enforces). A value outside the set is refused here with the
+  // reason instead of failing at the database.
+  if (!FUNDING_STATUSES.includes(status)) {
+    throw new Error(`"${status}" is not a valid funding status — allowed: ${FUNDING_STATUSES.join(', ')}.`);
+  }
   const client = requireSupabase();
   const { error } = await client
     .from('funding_requests')

@@ -89,9 +89,13 @@ export default function DashboardBand({ userId }: { userId: string }) {
 
       <h3 style={{ marginBottom: 6 }}>Pipeline</h3>
       {stages.map((s) => (
-        <div key={s.label} style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 5, fontSize: 13.5 }}>
-          <span style={{ width: 250, color: '#cbd5e1' }}>{s.label}</span>
-          <span style={{ background: '#2563eb', height: 14, borderRadius: 4, width: `${Math.max(2, (s.value / maxStage) * 320)}px` }} />
+        // Slice 145 — 320px overflow: the row wraps, the label
+        // shrinks instead of holding a fixed 250px, and the bar
+        // caps at the row width. No render check was run — this
+        // is a defensive style fix only, verified by reading.
+        <div key={s.label} style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10, marginBottom: 5, fontSize: 13.5 }}>
+          <span style={{ flex: '0 1 250px', minWidth: 0, maxWidth: '100%', color: '#cbd5e1' }}>{s.label}</span>
+          <span style={{ background: '#2563eb', height: 14, borderRadius: 4, width: `${Math.max(2, (s.value / maxStage) * 320)}px`, maxWidth: '100%', minWidth: 0, flexShrink: 1 }} />
           <strong>{s.value}</strong>
         </div>
       ))}

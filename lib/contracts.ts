@@ -5,7 +5,9 @@ import { calculateMAO, totalMarketplaceCost } from './mao';
 // JV between wholesalers: BEFORE marketing, attaches to the file, never emailed alone.
 // B-C to buyer: ONLY after A-B is marked Signed, full breakdown + EMD + 24h deadline.
 // Title package: A-B + B-C (+ JV if any) via email handoff, not an API.
-// All sending is a mailto composer + manual status. No real e-sign here.
+// All sending is a mailto composer + manual status. Typed-name
+// signing lives in the portal (signDealDocument), not in these
+// templates — see lib/portals.ts.
 export type SigStatus = 'Draft' | 'Sent' | 'Signed';
 
 export interface DealContract {

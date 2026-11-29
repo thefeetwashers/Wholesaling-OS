@@ -97,7 +97,8 @@ export default function TitlePacket({ userId }: { userId: string }) {
       <h2>Title Handoff Packet</h2>
       <p style={{ fontSize: 13, color: '#94a3b8', marginTop: 0 }}>
         Title companies open packets, not portals. Pick an escrow file and print its one-page summary —
-        both prices, the fee, EMD, dates, and the checklist as it stands — ready to email over.
+        both prices, the fee, EMD, dates, and the checklist as it stands — ready to print. Emailing it to
+        the title company is manual.
       </p>
       {loaded && files.length === 0 && <p style={{ fontSize: 14 }}>No escrow files yet — a packet can be built once a deal reaches escrow.</p>}
       {files.length > 0 && (

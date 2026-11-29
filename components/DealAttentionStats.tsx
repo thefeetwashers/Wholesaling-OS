@@ -70,6 +70,18 @@ function priceDrops(history: PriceHistoryEntry[]): { amount: number; from: numbe
   return drops;
 }
 
+// Slice 146 — the "now asking" line returns. Slice 145
+// removed it as dead code because no edit flow could change a
+// published deal's asking price afterwards; Slice 146 adds that
+// edit flow (updatePublishedDeal in lib/published-deals.ts
+// records a new history row on every price change), so the
+// current asking price CAN now differ from the latest recorded
+// price. The line shows only when they differ — the latest
+// recorded price is the last history row's new_price, and the
+// drops derivation below (from recorded rows only) is untouched.
+// When there is no history at all, nothing is compared and the
+// "not recorded" copy below still stands instead of an invented
+// prior price.
 export default function DealAttentionStats({
   dealId,
   createdAt,
@@ -135,6 +147,15 @@ export default function DealAttentionStats({
   const drops = stats ? priceDrops(stats.priceHistory) : [];
   const initialPrice = stats && stats.priceHistory.length > 0 ? stats.priceHistory[0].new_price : null;
   const initialWhen = stats && stats.priceHistory.length > 0 ? stats.priceHistory[0].changed_at : null;
+  // Slice 146 — the latest recorded price is the last history
+  // row's new_price. The current asking price differs from it
+  // only after a real price edit; both null means no price was
+  // ever recorded or typed, so there is nothing to show.
+  const latestPrice =
+    stats && stats.priceHistory.length > 0
+      ? stats.priceHistory[stats.priceHistory.length - 1].new_price
+      : null;
+  const askingDiffers = stats !== null && stats.priceHistory.length > 0 && askingPrice !== latestPrice;
 
   return (
     <div style={{ background: '#fff', color: '#0f172a', border: '1px solid #e2e8f0', borderRadius: 10, padding: 16, fontSize: 14 }}>
@@ -169,10 +190,19 @@ export default function DealAttentionStats({
               <p style={{ margin: '0 0 6px' }}>
                 Published at <strong>{money(initialPrice)}</strong>
                 {initialWhen ? ` on ${new Date(initialWhen).toLocaleDateString()}` : ''}
-                {askingPrice != null && initialPrice != null && askingPrice !== initialPrice
-                  ? ` · now asking ${money(askingPrice)}`
-                  : ''}
               </p>
+              {/* Slice 146 — "now asking" restored (see the note
+                  above the component): a real price edit can
+                  move the asking price after publish, so when
+                  it differs from the latest recorded price the
+                  current price is shown here. money(null) reads
+                  "not provided" — a cleared price is shown as
+                  cleared, never as the old price. */}
+              {askingDiffers && (
+                <p style={{ margin: '0 0 6px' }}>
+                  Now asking <strong>{money(askingPrice)}</strong>
+                </p>
+              )}
               {drops.length === 0 ? (
                 <p style={{ margin: 0, fontSize: 13.5, color: '#64748b' }}>No price drops recorded.</p>
               ) : (
