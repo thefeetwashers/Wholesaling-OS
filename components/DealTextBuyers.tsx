@@ -269,8 +269,16 @@ export default function DealTextBuyers({
       );
       if (res.ok) {
         if (res.sent !== undefined || res.skipped !== undefined || res.failed !== undefined) {
+          // Slice 148 — the headline follows the counts: "Text sent"
+          // only when at least one actually sent (Nov 29, 2026:
+          // ok with sent 0 was reported as a send).
+          const sentN = res.sent ?? 0;
+          const skippedN = res.skipped ?? 0;
+          const failedN = res.failed ?? 0;
           setResult(
-            `Text sent — sent ${res.sent ?? 0}, skipped ${res.skipped ?? 0}, failed ${res.failed ?? 0}.`,
+            sentN > 0
+              ? `Text sent — sent ${sentN}, skipped ${skippedN}, failed ${failedN}.`
+              : `Text not sent — sent ${sentN}, skipped ${skippedN}, failed ${failedN}.`,
           );
         } else {
           setResult('The dispatcher accepted the text. No per-recipient counts were returned, so none are shown.');

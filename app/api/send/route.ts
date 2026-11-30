@@ -25,14 +25,14 @@ import {
 // SMSGate (SMS, the wholesaler's own Android phone + SIM) and
 // WhatsApp (Meta WhatsApp Business Cloud API, template-gated —
 // see the honest template rule below). Every other provider
-// still has NO transport in this route: the per-wholesaler
-// dispatcher Edge Functions (send-buyer-blast /
-// send-invite-blast) are FILE ONLY and NOT deployed, so a
-// caller whose provider is Twilio / Telnyx / TextBee / httpSMS
-// (or email) still gets a fail-closed 503 and NOTHING is sent
-// through any other path. WhatsApp is a SEPARATE channel, not
-// an SMS provider: it sends only while whatsapp_enabled is
-// true on the caller's settings row.
+// still has NO transport in this route: this route does not
+// invoke the per-wholesaler dispatcher Edge Functions
+// (send-buyer-blast is deployed since Nov 29, 2026;
+// send-invite-blast is not), so a caller whose provider is
+// Twilio / Telnyx / TextBee / httpSMS (or email) still gets a
+// fail-closed 503 and NOTHING is sent through any other path.
+// WhatsApp is a SEPARATE channel, not an SMS provider: it sends
+// only while whatsapp_enabled is true on the caller's settings row.
 //
 // The previous version sent through ONE shared operator Twilio /
 // SES / Resend account from hosting env vars. That violated BYOK
@@ -569,7 +569,7 @@ async function verifyUserId(req: Request): Promise<string | null> {
 }
 
 const NOT_CONNECTED_REASON =
-  'Sending runs on your own provider accounts — none are connected for this account yet. In-app sending supports SMSGate (SMS) and WhatsApp (template-gated) through your own provider accounts; every other provider sends only through the dispatcher Edge Functions, which are file-only and NOT deployed, so nothing sends through them from inside the app yet.';
+  'Sending runs on your own provider accounts — none are connected for this account yet. In-app sending supports SMSGate (SMS) and WhatsApp (template-gated) through your own provider accounts; every other provider sends only through the dispatcher Edge Functions, which this route does not invoke, so nothing sends through them from inside the app yet.';
 
 export async function GET(req: Request) {
   // Per-caller BYOK state: without a signed-in caller there is no
@@ -699,8 +699,8 @@ export async function POST(req: Request) {
   // Slice 143 — TRANSPORT. SMSGate (SMS) and WhatsApp send
   // here, through the CALLER's own accounts only. Every other
   // SMS provider and email still have no transport in this
-  // route: their dispatcher Edge Functions are file-only and
-  // NOT deployed, so they fail closed 503 and nothing is sent
+  // route: this route does not invoke their dispatcher Edge
+  // Functions, so they fail closed 503 and nothing is sent
   // through any other path. Every send (and every provider
   // refusal) is logged to sms_messages; a failed log never
   // changes the reported result.
@@ -721,7 +721,7 @@ export async function POST(req: Request) {
       return Response.json({ error: sender.detail }, { status: 503 });
     }
     if (sender.provider !== 'smsgate') {
-      return Response.json({ error: `Sending from inside the app through ${sender.provider} is not wired up yet — the per-wholesaler dispatcher Edge Function is file-only and NOT deployed. SMSGate and WhatsApp send from inside the app; for ${sender.provider}, use the tap-to-open channels until the dispatcher is deployed.` }, { status: 503 });
+      return Response.json({ error: `Sending from inside the app through ${sender.provider} is not wired up yet — this route does not invoke the dispatcher. SMSGate and WhatsApp send from inside the app; for ${sender.provider}, use the tap-to-open channels, or send from BatchBlaster or a deal text, which use the deployed dispatcher.` }, { status: 503 });
     }
     const sent = await sendViaSMSGate(sender.smsgate, e164, text);
     await logSmsMessage(sb, {
@@ -778,7 +778,7 @@ export async function POST(req: Request) {
     return Response.json({ ok: true, provider: 'whatsapp', channel: 'whatsapp', to: e164 });
   }
 
-  // Email: still no transport in this route — the dispatcher
-  // Edge Functions are file-only and NOT deployed. Fail closed.
-  return Response.json({ error: 'Sending from inside the app is not wired up yet — the per-wholesaler dispatcher Edge Function is file-only and NOT deployed. Until it is deployed, use the tap-to-open channels.' }, { status: 503 });
+  // Email: still no transport in this route — this route does not
+  // invoke the dispatcher. Fail closed.
+  return Response.json({ error: 'Sending from inside the app is not wired up yet — this route does not invoke the dispatcher. Use the tap-to-open channels, or send from BatchBlaster or a deal text, which use the deployed dispatcher.' }, { status: 503 });
 }

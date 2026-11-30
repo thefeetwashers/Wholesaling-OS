@@ -45,9 +45,8 @@
 // the unselected provider's key fields, so a stale key cannot
 // linger. The "Send Test Email & SMS" button invokes the
 // send-buyer-blast dispatcher Edge Function with a test payload;
-// the function is file-only and NOT deployed, so a failed invoke
-// is reported honestly as "not deployed yet" — never a fake
-// success. A saved key alone is never shown as "connected": no
+// the function was deployed Nov 29, 2026 (verified ACTIVE), so a
+// failed invoke is reported honestly — never a fake success. A saved key alone is never shown as "connected": no
 // provider is connected until a real key is saved AND a real call
 // succeeds. BatchData specifically stays "connected, awaiting
 // verification" until the v3 response field names are verified
@@ -1289,11 +1288,12 @@ export default function MyProviders({ userId }: { userId: string | null }) {
   // email and phone, through the send-buyer-blast dispatcher Edge
   // Function. Honest gating: if the chosen email or SMS provider
   // has no key saved, the section says "not connected" and makes
-  // NO call. The dispatcher is file-only and NOT deployed, so the
-  // invoke will fail as not-deployed — that is translated into the
-  // honest "not deployed yet" message. A success is reported ONLY
-  // when the function itself returns { success: true }; no fake
-  // "test sent" state is ever shown.
+  // NO call. The dispatcher is deployed (Nov 29, 2026, verified
+  // ACTIVE); if the invoke ever fails as not-deployed, that is
+  // translated into the honest "not deployed yet" message. A success
+  // is reported ONLY when the function itself returns { success: true };
+  // the result is then reported per channel from the dispatcher's own
+  // results (Slice 148) — never a fake blanket "test sent".
   const sendTestBlast = async () => {
     const email = testEmailInput.trim();
     const phone = testPhoneInput.trim();
@@ -1389,8 +1389,41 @@ export default function MyProviders({ userId }: { userId: string | null }) {
             : null;
         throw new Error(dataError || 'The dispatcher did not confirm the test send — nothing was reported as sent.');
       }
-      setTestSendOk(true);
-      setTestSendMsg('Test sent — check your own email and phone.');
+      // Slice 148 — report per channel, from the dispatcher's own
+      // results: the test sends to the caller's own email AND phone,
+      // and one can fail while the other sends (Nov 30, 2026: the
+      // test email delivered while the TextBee text could not — no
+      // device paired — but the old blanket "Test sent" claimed
+      // both). A result whose `to` holds '@' is the email; the
+      // other is the SMS.
+      const d = data as {
+        sent?: unknown;
+        skipped?: unknown;
+        failed?: unknown;
+        results?: unknown;
+      };
+      const results = Array.isArray(d.results) ? (d.results as { to?: unknown; status?: unknown; reason?: unknown }[]) : [];
+      const channelText = (r: { to?: unknown; status?: unknown; reason?: unknown } | undefined): string | null => {
+        if (!r || typeof r.status !== 'string') return null;
+        const reason = typeof r.reason === 'string' && r.reason ? ` (${r.reason})` : '';
+        return r.status === 'sent' ? 'sent' : `${r.status}${reason}`;
+      };
+      const emailRes = results.find((r) => typeof r.to === 'string' && r.to.includes('@'));
+      const smsRes = results.find((r) => typeof r.to === 'string' && !r.to.includes('@'));
+      const emailText = channelText(emailRes);
+      const smsText = channelText(smsRes);
+      if (emailText || smsText) {
+        const bothSent = emailText === 'sent' && smsText === 'sent';
+        setTestSendOk(bothSent);
+        setTestSendMsg(
+          `Test finished — email: ${emailText ?? 'unknown'}, SMS: ${smsText ?? 'unknown'}. Check your own email and phone.`,
+        );
+      } else {
+        const sentN = typeof d.sent === 'number' ? d.sent : 0;
+        const failedN = typeof d.failed === 'number' ? d.failed : 0;
+        setTestSendOk(failedN === 0 && sentN > 0);
+        setTestSendMsg(`Test finished — sent ${sentN}, failed ${failedN}. Check your own email and phone.`);
+      }
     } catch (err) {
       setTestSendOk(false);
       setTestSendMsg(err instanceof Error ? err.message : 'The test send could not run.');
@@ -2171,8 +2204,7 @@ export default function MyProviders({ userId }: { userId: string | null }) {
                 <p style={{ fontSize: 13, color: '#94a3b8', margin: '10px 0 0' }}>
                   Uses your own credits — sent from your own accounts to your own number/email.
                   If a provider has no key saved, the test says &ldquo;not connected&rdquo; and sends nothing.
-                  The dispatcher is not deployed yet, so a test will report that honestly until the
-                  owner deploys it from Supabase.
+                  The dispatcher is deployed, so a test sends for real from your own accounts.
                 </p>
                 {testSendMsg && (
                   <p role="alert" style={{ fontSize: 13.5, color: testSendOk ? '#6ee7b7' : '#fca5a5', margin: '10px 0 0' }}>

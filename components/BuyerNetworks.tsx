@@ -360,11 +360,13 @@ export default function BuyerNetworks({ userId }: { userId: string }) {
             </label>
             {/* Slice 146 — what opting in does, stated plainly, before
                 the boxes: one line covers both the email and SMS
-                opt-ins below. Qualified as not live yet: no email
-                provider is connected and the SMS alert is not built,
-                so nothing is sent today. */}
+                opt-ins below. Slice 148 — the "not live yet" qualifier
+                was replaced with the truth: email alerts send now (the
+                dispatcher is deployed and the founder's SES email is
+                connected); texts send once the owner's phone is
+                connected for texting. */}
             <p style={{ fontSize: 13, color: '#cbd5e1', margin: '0 0 8px' }}>
-              You get a text/email when a matching deal publishes. One tap to stop. Not live yet — nothing is sent today.
+              You get an email when a matching deal publishes, and a text once texting is connected. One tap to stop.
             </p>
             <label style={{ display: 'flex', gap: 8, fontSize: 13, marginBottom: 10, alignItems: 'flex-start' }}>
               <input type="checkbox" checked={emailAlerts} onChange={(e) => setEmailAlerts(e.target.checked)} style={{ marginTop: 2 }} />
@@ -372,8 +374,7 @@ export default function BuyerNetworks({ userId }: { userId: string }) {
                 Email me when a published deal matches my buy box
                 <br />
                 <span style={{ fontSize: 12, color: '#cbd5e1' }}>
-                  Email alerts only happen if the founder ever connects an email provider — nothing
-                  is sent today, and matching deals are shown in the app.
+                  Email alerts send when a matching deal publishes.
                 </span>
               </span>
             </label>
@@ -383,8 +384,7 @@ export default function BuyerNetworks({ userId }: { userId: string }) {
                 Text me when a deal matches this buy box (SMS alerts)
                 <br />
                 <span style={{ fontSize: 12, color: '#cbd5e1' }}>
-                  This records your preference only — the matching SMS alert is not built yet,
-                  so no texts will arrive from this setting today.
+                  Texts send once the owner's phone is connected for texting.
                 </span>
               </span>
             </label>

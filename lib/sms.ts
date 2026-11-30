@@ -444,7 +444,7 @@ export async function loadLeadConsentPhones(
   }
 }
 
-// --- send-buyer-blast Edge Function (file only, NOT deployed) ---
+// --- send-buyer-blast Edge Function (deployed Nov 29, 2026, verified ACTIVE) ---
 
 export const NOT_DEPLOYED_MESSAGE =
   'The send function is not deployed yet — the owner deploys it from Supabase first. Nothing was sent.';
@@ -492,8 +492,8 @@ export interface BlastResult {
 // NOTE (Slice 143): the dispatcher now accepts channel
 // 'whatsapp' + provider 'whatsapp' (and a per-send provider
 // override for SMS) — see supabase/functions/send-buyer-blast.
-// It is still file-only and NOT deployed, so a live send
-// reports not-deployed honestly until the owner deploys it.
+// It is deployed (Nov 29, 2026, verified ACTIVE); a live send
+// that ever hits a missing function still reports not-deployed honestly.
 export async function invokeSendBuyerBlast(
   payload: Record<string, unknown>,
 ): Promise<BlastResult> {

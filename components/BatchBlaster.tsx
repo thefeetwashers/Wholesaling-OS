@@ -504,10 +504,16 @@ export default function BatchBlaster({ userId }: { userId: string }) {
       // SKIPPED (opted out / do-not-contact / blocklisted / no
       // consent on file) still answers ok with sent 0 and
       // skipped 1: it counts as skipped, never as sent.
+      // Slice 148 — the log is the truth: the dispatcher answers
+      // ok with sent 0 when the provider send itself failed (Nov 29,
+      // 2026: TextBee with no device paired — BatchBlaster reported
+      // "sent 1 of 1" while the sms_messages row said failed). So a
+      // send counts ONLY when the dispatcher reports sent > 0; ok
+      // with sent 0 and skipped 0 is a failure, never a send.
       if (res.ok && (res.skipped ?? 0) > 0 && (res.sent ?? 0) === 0) {
         skippedRef.current += 1;
         setSkipped(skippedRef.current);
-      } else if (res.ok) {
+      } else if (res.ok && (res.sent ?? 0) > 0) {
         sentRef.current += 1;
         setSent(sentRef.current);
       } else {

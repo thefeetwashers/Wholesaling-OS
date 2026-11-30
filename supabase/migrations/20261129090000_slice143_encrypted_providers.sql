@@ -316,6 +316,13 @@ alter table public.wholesaler_provider_settings
 -- (token + phone_number_id = fully keyed; whatsapp_enabled is
 -- reported separately and is NOT part of "fully keyed" — Worker
 -- B decides whether the toggle gates sending).
+-- FIX 2026-11-29: PostgreSQL refuses CREATE OR REPLACE when the
+-- return type changes (42P13) — the new SMSGate/WhatsApp OUT
+-- columns below change the row type, so the old function must be
+-- dropped first. No view depends on it (called only via RPC from
+-- the app); the re-created function below restores it in the same
+-- run, and its GRANT is re-issued after.
+drop function if exists public.get_provider_key_status();
 create or replace function public.get_provider_key_status()
 returns table (
   email_provider text,

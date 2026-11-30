@@ -457,10 +457,12 @@ export default function VipPortal() {
           {/* Slice 146 — what opting in does, stated plainly, before
               the box: email only here (this page has no SMS toggle —
               the saved SMS preference is preserved on save, never
-              offered). Qualified as not live yet: no email provider
-              is connected, so nothing is sent today. */}
+              offered). Slice 148 — the "not live yet" qualifier was
+              dropped: the matched-buyers dispatcher is deployed and
+              the founder's SES email is connected, so email alerts
+              send now. */}
           <p style={{ fontSize: 13, color: '#cbd5e1', margin: '0 0 8px' }}>
-            You get an email when a matching deal publishes. One tap to stop. Not live yet — nothing is sent today.
+            You get an email when a matching deal publishes. One tap to stop.
           </p>
           <label style={{ display: 'flex', gap: 8, fontSize: 13, marginBottom: 10, alignItems: 'flex-start' }}>
             <input type="checkbox" checked={emailAlerts} onChange={(e) => setEmailAlerts(e.target.checked)} style={{ marginTop: 2 }} />
@@ -468,8 +470,7 @@ export default function VipPortal() {
               Email me when a published deal matches my buy box
               <br />
               <span style={{ fontSize: 12, color: '#94a3b8' }}>
-                Email alerts only happen if the founder ever connects an email provider — nothing
-                is sent today, and matching deals are shown in the app.
+                Email alerts send when a matching deal publishes.
               </span>
             </span>
           </label>
