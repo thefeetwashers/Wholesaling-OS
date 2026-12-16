@@ -59,6 +59,7 @@ import { normalizeBuyerType, BUYER_TYPES, buyerTypeLabel } from '../../lib/buyer
 import { loadMySavedSearches, saveSavedSearch, deleteSavedSearch, updateSavedSearch, savedSearchLabel, type BuyerSavedSearch } from '../../lib/saved-searches';
 import { loadVerifiedPofByUserIds } from '../../lib/proof-of-funds';
 import BuyerPofStatus from '../../components/BuyerPofStatus';
+import BuyerDemand from '../../components/BuyerDemand';
 
 const PROPERTY_TYPES = ['Single Family', 'Multi-Family', 'Condo / Townhouse', 'Land', 'Mobile Home', 'Commercial'];
 
@@ -491,6 +492,14 @@ export default function BuyersDirectory() {
           </p>
         )}
       </section>
+
+      {/* Slice 156 — Buyer Demand panel: real counts of the
+          SAME published buy-box rows loaded above, grouped by
+          state then county (lib/buyer-demand.ts). Counts only —
+          no names, no contacts. Rendered only once the rows
+          have loaded without error; the panel itself shows the
+          honest empty state when no box is published yet. */}
+      {!loading && !loadError && <BuyerDemand boxes={boxes} />}
 
       {loading ? (
         <p style={{ fontSize: 14, color: '#94a3b8', marginTop: 16 }}>Loading published buy boxes…</p>
