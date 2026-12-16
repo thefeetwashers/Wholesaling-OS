@@ -60,7 +60,29 @@ export interface VendorDirectoryRow {
   created_at?: string;
 }
 
-export type BidRequestStatus = 'open' | 'bids_received' | 'awarded';
+export type BidRequestStatus = 'open' | 'accepted' | 'declined' | 'bids_received' | 'awarded';
+
+// Slice 173 — plain-words labels for every bid-request status, so
+// the vendor office and the requester's sent-bids list say the same
+// thing in words a person reads, never the raw stored value. The
+// 'accepted' / 'declined' values are new in Slice 173: the vendor's
+// answer to a request. The database CHECK that gates this column
+// is widened to match by migration
+// 20261216200000_slice173_vendor_bid_statuses.sql (written, flagged
+// in its header) — until that migration is applied, an accept or
+// decline write is refused by the live CHECK and the vendor office
+// shows the refusal instead of pretending the answer saved.
+export const BID_REQUEST_STATUS_LABELS: Record<BidRequestStatus, string> = {
+  open: 'Waiting for the vendor',
+  accepted: 'Accepted — the vendor is preparing their bid',
+  bids_received: 'Bid received',
+  awarded: 'Job awarded',
+  declined: 'Declined by the vendor',
+};
+
+export function bidRequestStatusLabel(status: string | null | undefined): string {
+  return BID_REQUEST_STATUS_LABELS[(status || 'open') as BidRequestStatus] || status || 'Waiting for the vendor';
+}
 
 export interface VendorBidRequest {
   id?: string;

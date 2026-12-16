@@ -6,6 +6,7 @@ import { suggestAssignmentFee, feeRoom } from '../lib/fee-guide';
 import { analyzeRental } from '../lib/rental';
 import RequestFundingModal from './RequestFundingModal';
 import VendorBidModal from './VendorBidModal';
+import MyBidRequests from './MyBidRequests';
 
 // Slice 60 — the public deal-math suite. The same pure libraries
 // the in-app analyzers run on (lib/mao, lib/fee-guide, lib/rental),
@@ -149,6 +150,11 @@ export default function PublicCalculator({ userId, onOpenJvRoom }: { userId?: st
           {fundingNote && <p style={{ fontSize: 12.5, color: '#94a3b8', margin: '8px 0 0' }}>{fundingNote}</p>}
         </div>
       </div>
+      {/* Slice 173 (VEN-1) — the requester's sent bid requests and
+          the vendor's answer on each, on the bid modal's home.
+          Reloads when the modal closes so a fresh request lands
+          here at once. Read-only: the vendor decides. */}
+      {userId && <MyBidRequests userId={userId} refreshKey={showBid} />}
       {showFunding && userId && (
         <RequestFundingModal
           userId={userId}

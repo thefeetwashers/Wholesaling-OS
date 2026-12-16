@@ -49,6 +49,7 @@ import BuyerProofCard from './BuyerProofCard';
 // flow from lib/portals.ts OfferRow (listing offers) — not merged.
 import BuyerOffers from './BuyerOffers';
 import LenderDashboard from './LenderDashboard';
+import VendorOffice from './VendorOffice';
 import { loadMySchoolBadge } from '../lib/school';
 // Slice 136 — buy-box merge: the buyer portal and the demand
 // view read the LIVE table only (lib/buy-box.ts,
@@ -192,6 +193,13 @@ export default function PortalHome({ userId }: { userId: string | null }) {
           {role === 'title' && <TitlePortal userId={userId} />}
           {role === 'referrer' && <ScoutPortal userId={userId} role={role} />}
           {role === 'lender' && <LenderDashboard userId={userId} userEmail={userEmail} />}
+          {/* Slice 173 (VEN-1) — the vendor's office. There is no
+              vendor role: a vendor is any account with a
+              vendor_directory row, so VendorOffice loads the
+              caller's own row and renders only when one exists,
+              whatever the portal role above is. This is the office
+              VendorBidModal has promised since Slice 122. */}
+          <VendorOffice userId={userId} />
         </>
       )}
     </section>

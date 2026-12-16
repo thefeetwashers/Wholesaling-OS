@@ -42,10 +42,13 @@ const inputStyle: React.CSSProperties = {
 // Slice 122 — Request an Inspector / Contractor Bid. An opt-in
 // request: the property and the scope go to ONE chosen vendor from
 // the directory — and only verified, licensed vendors are listed.
-// The vendor sees the request in their own office; nobody else
+// The vendor sees the request in their own office (Slice 173:
+// "Your vendor office" in Your Portal on their dashboard) and
+// answers there — accept or decline, then bid sent; nobody else
 // sees it. No estimate is promised by this request, and no money
-// moves: the vendor answers with their own quote, and the
-// wholesaler chooses whether to use them.
+// moves: the vendor answers with their own bid, the requester
+// watches the answer under "My bid requests" on the calculator,
+// and the wholesaler chooses whether to use them.
 export default function VendorBidModal({
   userId,
   dealId,
@@ -115,7 +118,7 @@ export default function VendorBidModal({
         target_walkthrough_date: walkthrough || null,
       });
       setMsg(
-        `Request sent to ${chosen.business_name || 'the vendor'}. They will see it in their office and can accept it there. No estimate is promised — the vendor answers with their own quote.`
+        `Request sent to ${chosen.business_name || 'the vendor'}. They will see it in their office — “Your vendor office” in Your Portal on their dashboard — and can accept it there. Watch the answer under “My bid requests” below the calculator. No estimate is promised — the vendor answers with their own bid.`
       );
     } catch (ex: any) {
       setErr(ex?.message || 'The request could not be sent.');
@@ -138,7 +141,8 @@ export default function VendorBidModal({
         </div>
         <p style={{ fontSize: 13, color: '#475569', margin: '6px 0 12px' }}>
           Your repair number is a guess until a licensed professional walks the property. Send the property and the scope to ONE verified
-          vendor — they answer with their own estimate. The request goes only to the vendor you choose.
+          vendor — they answer in their office: accept or decline, then bid sent. You watch the answer under “My bid requests” below the
+          calculator. The request goes only to the vendor you choose.
         </p>
         {loadErr ? (
           <p style={{ color: '#b91c1c', fontSize: 13 }}>{loadErr}</p>

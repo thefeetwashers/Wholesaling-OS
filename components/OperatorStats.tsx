@@ -30,6 +30,7 @@ import LenderVerification from './LenderVerification';
 import ManagedDispoRequests from './ManagedDispoRequests';
 import OperatorAuditLog from './OperatorAuditLog';
 import OperatorScoutDesk from './OperatorScoutDesk';
+import VendorVerification from './VendorVerification';
 import PayoutsDesk from './PayoutsDesk';
 import ProofOfFundsReview from './ProofOfFundsReview';
 
@@ -340,6 +341,16 @@ export default function OperatorStats({ userEmail }: { userEmail: string | null 
           audit-logs), and leads with the waiting count. */}
       <h4 style={{ marginTop: 20 }}>Lender verification</h4>
       <LenderVerification operatorEmail={userEmail} />
+
+      {/* Slice 173 (VEN-2 / OPR-2) — the vendor-verification desk.
+          Vendor registrations previously arrived nowhere decidable:
+          the lib's operator loaders/actions had no UI caller, so no
+          vendor could ever be verified and the bid modal's verified
+          list was permanently empty. The component reuses
+          loadAllVendorRowsForOperator + setVendorVerified /
+          setVendorSubscription (both already audit-log). */}
+      <h4 style={{ marginTop: 20 }}>Vendor verification</h4>
+      <VendorVerification operatorEmail={userEmail} />
 
       <h4 style={{ marginTop: 20 }}>Scout leads</h4>
       <OperatorScoutDesk />
