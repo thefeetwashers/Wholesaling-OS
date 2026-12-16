@@ -29,7 +29,13 @@ export type DistressTag =
   | 'code_violation'
   | 'vacant_absentee'
   | 'fire_damage'
-  | 'tax_deed';
+  | 'tax_deed'
+  // Slice 162 — eviction lists (court eviction filings) import
+  // under their own signal, in the file-tag picker below and in
+  // a per-row tag column (normTag reads this same list). The
+  // Leads filter dropdown reads this list too, so the filter
+  // appears there by this entry alone.
+  | 'eviction';
 
 export const DISTRESS_TAGS: { value: DistressTag; label: string }[] = [
   { value: 'tax_delinquent', label: 'Tax-delinquent' },
@@ -39,6 +45,7 @@ export const DISTRESS_TAGS: { value: DistressTag; label: string }[] = [
   { value: 'vacant_absentee', label: 'Vacant / absentee owner' },
   { value: 'fire_damage', label: 'Fire damage' },
   { value: 'tax_deed', label: 'Tax deed / lands available' },
+  { value: 'eviction', label: 'Eviction' },
 ];
 
 const TAG_VALUES = new Set<string>(DISTRESS_TAGS.map((t) => t.value));

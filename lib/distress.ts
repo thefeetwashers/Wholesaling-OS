@@ -22,6 +22,17 @@ export const DISTRESS_TAGS = [
   { key: 'divorce_partition', label: 'Divorce / partition' },
   { key: 'stale_listing', label: 'Stale listing' },
   { key: 'out_of_area_owner', label: 'Out-of-area owner' },
+  // Slice 162 — eviction joins the taxonomy. This one list is
+  // the single source every consumer reads (LeadTags picker,
+  // the Leads call-queue filter, the Distress Radar, market
+  // watch, and the Pipeline Board tabs/badges in
+  // lib/lead-board.ts, which builds its tabs FROM this list),
+  // so the Eviction tab and badge exist by this entry alone —
+  // no per-consumer copy. No CHECK constraint on any distress
+  // tag column exists in the committed migrations (leads
+  // .distress_tag was added as plain text by migration
+  // 20261115120000), so no migration is needed for the tag.
+  { key: 'eviction', label: 'Eviction' },
 ] as const;
 
 export type DistressTagKey = (typeof DISTRESS_TAGS)[number]['key'];

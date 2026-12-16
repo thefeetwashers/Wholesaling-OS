@@ -2,6 +2,7 @@
 
 import { useRef, useState } from 'react';
 import { saveLead, type Lead } from '../lib/leads';
+import { DISTRESS_TAGS as IMPORTER_DISTRESS_TAGS, type DistressTag } from './CsvLeadImporter';
 
 // Slice 85 — Field Capture: the driving-for-dollars quick-add.
 // Built for a phone in one hand at the curb: big fields, big
@@ -26,6 +27,13 @@ export default function FieldCapture({ userId }: { userId: string }) {
   const [zip, setZip] = useState('');
   const [county, setCounty] = useState('');
   const [ownerName, setOwnerName] = useState('');
+  // Slice 162 — optional distress signal, in the same
+  // leads.distress_tag vocabulary the distress importer writes
+  // (its DISTRESS_TAGS list, eviction included). Field Capture
+  // previously had no tag picker at all; the select stays
+  // optional and unset by default, so a plain curb sighting
+  // still saves exactly as before.
+  const [distressTag, setDistressTag] = useState<DistressTag | ''>('');
   const [notes, setNotes] = useState('');
   const [gps, setGps] = useState<GpsStamp | null>(null);
   const [gpsNote, setGpsNote] = useState('');
@@ -90,12 +98,13 @@ export default function FieldCapture({ userId }: { userId: string }) {
       status: 'new',
       notes: lines.filter(Boolean).join('\n'),
       consent_status: 'unknown',
+      distress_tag: distressTag || null,
     };
     try {
       const row = await saveLead(userId, lead);
       if (!row) throw new Error('not saved');
       setSaved(`Saved: ${row.property_address} — it's in your Leads and on the Pipeline Board.`);
-      setAddress(''); setOwnerName(''); setNotes(''); setGps(null); setGpsNote('');
+      setAddress(''); setOwnerName(''); setNotes(''); setGps(null); setGpsNote(''); setDistressTag('');
     } catch {
       setErr('That did not save. Check your connection and try again — nothing was recorded.');
     } finally {
@@ -120,6 +129,13 @@ export default function FieldCapture({ userId }: { userId: string }) {
         </div>
         <input style={big} placeholder="County" value={county} onChange={(e) => setCounty(e.target.value)} />
         <input style={big} placeholder="Owner name (if you know it)" value={ownerName} onChange={(e) => setOwnerName(e.target.value)} />
+        <label style={{ fontSize: 14, color: '#94a3b8' }}>
+          Distress signal (only if you know it — leave blank if you are not sure){' '}
+          <select style={{ fontSize: 16, padding: '10px 8px', borderRadius: 10, width: '100%', boxSizing: 'border-box', marginTop: 4 }} value={distressTag} onChange={(e) => setDistressTag(e.target.value as DistressTag | '')}>
+            <option value="">— none —</option>
+            {IMPORTER_DISTRESS_TAGS.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
+          </select>
+        </label>
         <textarea style={{ ...big, minHeight: 84 }} placeholder="What did you see? Boarded windows, mail piled up, tarp on the roof…" value={notes} onChange={(e) => setNotes(e.target.value)} />
       </div>
       <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 12 }}>

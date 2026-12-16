@@ -32,6 +32,9 @@ const RHYTHM_DAYS: Record<DistressTagKey, number> = {
   divorce_partition: 30,
   stale_listing: 14,
   out_of_area_owner: 30,
+  // Slice 162 — eviction filings move on court timelines, so
+  // the suggested pull rhythm is weekly, like auction.
+  eviction: 7,
 };
 
 function daysBetween(fromYmd: string, todayYmd: string): number {

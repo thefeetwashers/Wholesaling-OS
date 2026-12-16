@@ -20,9 +20,10 @@ import type { OutreachIdentity } from './outreach-identity';
 // do_not_contact + consent_status, and created_at. It carries
 // NO last-contact date — so the next-step lines below speak
 // from status and the follow-up date only, never from a
-// contact date the record does not have. It also carries NO
-// eviction tag anywhere in the taxonomy, so there is no
-// Evictions tab: nothing feeds one.
+// contact date the record does not have. (Slice 162 added the
+// eviction tag to lib/distress.ts DISTRESS_TAGS, so the
+// Eviction tab below now exists — built from that list like
+// every other tag tab, fed by any lead carrying the tag.)
 
 export const LEAD_STATUS_LABELS: Record<LeadStatus, string> = {
   new: 'New',
@@ -113,11 +114,12 @@ export interface LeadTab {
 // Tabs for the lead types the data actually carries. Probate
 // comes first (case number or the probate_inherited tag), then
 // every remaining tag in lib/distress.ts DISTRESS_TAGS under
-// its own label, then the two list_source lanes (seller page,
-// field capture), then Other for a lead none of those claim.
-// There is deliberately NO Evictions tab and NO Foreclosure
-// tab: the taxonomy has pre_foreclosure and auction (the
-// foreclosure-sale signal), and no eviction field exists.
+// its own label — Slice 162's eviction entry included, so an
+// Eviction tab appears from the list alone — then the two
+// list_source lanes (seller page, field capture), then Other
+// for a lead none of those claim. There is deliberately NO
+// Foreclosure tab: the taxonomy has pre_foreclosure and
+// auction (the foreclosure-sale signal).
 export const LEAD_TABS: LeadTab[] = [
   { key: 'all', label: 'All leads' },
   { key: 'probate', label: 'Probate' },

@@ -41,6 +41,12 @@ import {
   type NolaViolationDetail,
 } from '../lib/distressed-feeds';
 import { callMyPhoneLink, whatsAppChatLink } from '../lib/comms';
+import {
+  CODE_VIOLATIONS_BY_STATE,
+  CODE_VIOLATIONS_COVERAGE,
+  RECORDS_REQUEST_ROUTE,
+} from '../lib/code-violations';
+import { DISTRESSED_LANES, LENSES_NOTE } from '../lib/distressed-lanes';
 
 const ROW_LIMIT = 25;
 
@@ -110,6 +116,8 @@ export default function DistressedFinder() {
   const [savedContacts, setSavedContacts] = useState<Record<string, { phone: string; email: string }>>({});
   const [cachedLeads, setCachedLeads] = useState<Lead[] | null>(null);
   const [expandedKey, setExpandedKey] = useState('');
+  // Slice 162 — the code-violations directory's state picker.
+  const [cvState, setCvState] = useState('FL');
   const [nolaDetail, setNolaDetail] = useState<Record<string, NolaViolationDetail[]>>({});
   const [nolaBusy, setNolaBusy] = useState('');
   const [nolaError, setNolaError] = useState('');
@@ -628,6 +636,109 @@ export default function DistressedFinder() {
             </tbody>
           </table>
         </div>
+      </section>
+
+      {/* Slice 162 — Code violations by state: the directory
+          from the verified Code Violations Registry v1
+          (lib/code-violations.ts). A state renders its verified
+          sources as link cards, or — for the 20 states plus DC
+          with none — the plain records-request guidance. The
+          registry's NOT VERIFIED pointers are excluded entirely. */}
+      <section style={panel} aria-label="Code violations by state">
+        <h2 style={{ fontSize: 17, margin: '0 0 6px' }}>Code violations by state</h2>
+        <p style={{ fontSize: 13.5, margin: '0 0 6px' }}>
+          No state publishes one statewide code-violation list — enforcement is city and
+          county. Where a city or county puts open violations online, the official link is
+          here, verified. Where nothing is online, the way in is a public-records request to
+          code enforcement.
+        </p>
+        <p style={{ fontSize: 13, color: '#cbd5e1', margin: '0 0 12px' }}>
+          Coverage, counted honestly: {CODE_VIOLATIONS_COVERAGE.verifiedSources} verified
+          sources across {CODE_VIOLATIONS_COVERAGE.statesWithSources} states.{' '}
+          {CODE_VIOLATIONS_COVERAGE.statesWithNone} states plus the District of Columbia have
+          no verified online source at all — most jurisdictions are records-request-only.
+        </p>
+        <label style={{ fontSize: 13.5 }}>
+          State{' '}
+          <select value={cvState} onChange={(e) => setCvState(e.target.value)} style={{ fontSize: 14, padding: '6px 8px', borderRadius: 6 }}>
+            {CODE_VIOLATIONS_BY_STATE.map((s) => (
+              <option key={s.code} value={s.code}>{s.name} ({s.code})</option>
+            ))}
+          </select>
+        </label>
+        {(() => {
+          const entry = CODE_VIOLATIONS_BY_STATE.find((s) => s.code === cvState) || CODE_VIOLATIONS_BY_STATE[0];
+          return (
+            <div style={{ marginTop: 12 }}>
+              {entry.sources.length > 0 ? (
+                <div style={{ display: 'grid', gap: 10 }}>
+                  {entry.sources.map((src) => (
+                    <div key={src.url} style={{ background: '#0f172a', borderRadius: 8, padding: '10px 12px' }}>
+                      <div style={{ fontSize: 14, fontWeight: 700 }}>
+                        {src.jurisdiction}
+                        {src.kind === 'route' && (
+                          <span style={{ fontSize: 11.5, fontWeight: 600, color: '#fbbf24' }}> — official page: no online list here</span>
+                        )}
+                      </div>
+                      <p style={{ fontSize: 13, color: '#cbd5e1', margin: '4px 0 6px' }}>{src.covers}</p>
+                      <a href={src.url} target="_blank" rel="noreferrer" style={{ fontSize: 13 }}>Official source ↗</a>
+                    </div>
+                  ))}
+                  <p style={{ fontSize: 12.5, color: '#cbd5e1', margin: 0 }}>
+                    Everywhere else in {entry.name}: {RECORDS_REQUEST_ROUTE}
+                  </p>
+                </div>
+              ) : (
+                <p style={{ fontSize: 13.5, margin: 0 }}>
+                  No verified online code-violation source for {entry.name} — the research
+                  behind this directory opened and confirmed none. {RECORDS_REQUEST_ROUTE}
+                </p>
+              )}
+            </div>
+          );
+        })()}
+      </section>
+
+      {/* Slice 162 — More ways to find distressed properties:
+          the seven lanes from the Distressed Lanes Registry v1
+          (lib/distressed-lanes.ts). Research routes only —
+          nothing here auto-imports from any lane. */}
+      <section style={panel} aria-label="More ways to find distressed properties">
+        <h2 style={{ fontSize: 17, margin: '0 0 6px' }}>More ways to find distressed properties</h2>
+        <p style={{ fontSize: 13.5, margin: '0 0 12px' }}>
+          These lanes are research routes you work by hand — a court index, a federal system,
+          a records request. Nothing auto-imports from any lane, and most of them have no
+          ready-made list at all; each card says plainly where the records actually live.
+        </p>
+        <div style={{ display: 'grid', gap: 10 }}>
+          {DISTRESSED_LANES.map((lane) => (
+            <div key={lane.key} style={{ background: '#0f172a', borderRadius: 8, padding: '12px 14px' }}>
+              <div style={{ fontSize: 15, fontWeight: 700 }}>{lane.name}</div>
+              <p style={{ fontSize: 13.5, margin: '4px 0 0' }}>{lane.what}</p>
+              <p style={{ fontSize: 13, color: '#cbd5e1', margin: '6px 0 0' }}>{lane.route}</p>
+              {lane.caution && (
+                <div style={{ ...warnBox, marginTop: 10 }}>
+                  <strong>Caution — bankruptcy stay.</strong> {lane.caution}
+                </div>
+              )}
+              {lane.sources.map((src) => (
+                <p key={src.name} style={{ fontSize: 13, margin: '8px 0 0' }}>
+                  <strong>{src.name}.</strong>{' '}
+                  <span style={{ color: '#cbd5e1' }}>{src.note}</span>{' '}
+                  {src.url && (
+                    <a href={src.url} target="_blank" rel="noreferrer">Official source ↗</a>
+                  )}
+                </p>
+              ))}
+              {lane.crossRef && (
+                <p style={{ fontSize: 13, margin: '8px 0 0' }}>
+                  Already in this platform: <Link href={lane.crossRef.href}>{lane.crossRef.label}</Link>
+                </p>
+              )}
+            </div>
+          ))}
+        </div>
+        <p style={{ fontSize: 12.5, color: '#cbd5e1', margin: '12px 0 0' }}>{LENSES_NOTE}</p>
       </section>
 
       <p style={{ fontSize: 12.5, color: '#cbd5e1', marginTop: 24 }}>
