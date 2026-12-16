@@ -162,3 +162,53 @@ export interface RentCastListing {
   listingType: string | null;
   daysOnMarket: number | null;
 }
+
+// One value estimate as returned by POST /api/listings/value
+// after a real RentCast AVM call on the wholesaler's own key
+// succeeds. Field names are RentCast's documented AVM fields
+// (developers.rentcast.io/reference/property-valuation,
+// verified Dec 15, 2026). The estimate is an automated model
+// output — NOT an appraisal and NOT the wholesaler's ARV; the
+// /acquire worksheet shows it read-only and never writes it
+// into an offer. The route maps the upstream subjectProperty
+// and comparables to EXACTLY the fields below — a comparable
+// is an upstream listing record and may carry listingAgent /
+// listingOffice contact data; the route never reads it, so it
+// is not part of these types either.
+export interface RentCastValueEstimate {
+  price: number | null;
+  priceRangeLow: number | null;
+  priceRangeHigh: number | null;
+}
+
+export interface RentCastSubjectProperty {
+  formattedAddress: string | null;
+  addressLine1: string | null;
+  city: string | null;
+  state: string | null;
+  zipCode: string | null;
+  county: string | null;
+  propertyType: string | null;
+  bedrooms: number | null;
+  bathrooms: number | null;
+  squareFootage: number | null;
+  lotSize: number | null;
+  yearBuilt: number | null;
+  lastSaleDate: string | null;
+  lastSalePrice: number | null;
+}
+
+export interface RentCastComparable {
+  formattedAddress: string | null;
+  price: number | null;
+  status: string | null;
+  listingType: string | null;
+  bedrooms: number | null;
+  bathrooms: number | null;
+  squareFootage: number | null;
+  yearBuilt: number | null;
+  daysOnMarket: number | null;
+  distance: number | null;
+  daysOld: number | null;
+  correlation: number | null;
+}
