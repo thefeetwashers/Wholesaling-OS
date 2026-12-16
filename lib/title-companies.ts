@@ -1,4 +1,5 @@
 import { supabase, supabaseConfigured } from './supabase';
+import { logOperatorAction } from './operator-audit';
 
 // Slice 157 — Title company self-registration + operator review.
 //
@@ -118,6 +119,8 @@ export async function approveTitleCompany(id: string): Promise<void> {
     .update({ listing_status: 'approved' })
     .eq('id', id);
   if (error) throw error;
+  // Slice 166 — audit log, after success only; never throws.
+  await logOperatorAction({ action: 'title_company_approved', targetType: 'title_company', targetId: id });
 }
 
 // Remove = delete the row outright (the operator's reject path
@@ -127,4 +130,6 @@ export async function removeTitleCompany(id: string): Promise<void> {
   if (!supabaseConfigured || !supabase) throw new Error('Database is not configured.');
   const { error } = await supabase.from('title_companies').delete().eq('id', id);
   if (error) throw error;
+  // Slice 166 — audit log, after success only; never throws.
+  await logOperatorAction({ action: 'title_company_removed', targetType: 'title_company', targetId: id });
 }

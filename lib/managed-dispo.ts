@@ -1,5 +1,6 @@
 import { supabase, supabaseConfigured } from './supabase';
 import { OPERATOR_EMAIL } from './funding';
+import { logOperatorAction } from './operator-audit';
 
 // Slice 132 — Managed disposition requests. A REQUEST for the
 // operator to market one of the wholesaler's deals to the buyer
@@ -184,4 +185,6 @@ export async function setManagedDispoStatus(
       'The status did not save — the request may have moved since it was read, or the Slice 132 migration has not been applied yet.'
     );
   }
+  // Slice 166 — audit log, after success only; never throws.
+  await logOperatorAction({ action: 'managed_dispo_status', targetType: 'managed_dispo_request', targetId: requestId, detail: { from, to: status } });
 }

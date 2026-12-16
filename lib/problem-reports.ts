@@ -1,4 +1,5 @@
 import { supabase, supabaseConfigured } from './supabase';
+import { logOperatorAction } from './operator-audit';
 
 // Slice 130 — problem reports. A signed-in user files a report
 // from the dashboard; the operator triages it in OperatorStats.
@@ -101,4 +102,6 @@ export async function setProblemReportStatus(reportId: string, status: ProblemSt
       'The status did not save — the report may not exist, or the Slice 130 migration has not been applied yet.'
     );
   }
+  // Slice 166 — audit log, after success only; never throws.
+  await logOperatorAction({ action: 'problem_report_status', targetType: 'problem_report', targetId: reportId, detail: { status } });
 }

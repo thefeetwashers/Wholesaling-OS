@@ -1,4 +1,5 @@
 import { supabase, supabaseConfigured } from './supabase';
+import { logOperatorAction } from './operator-audit';
 
 // Slice 122 — Rehab & Property Services Vendor Marketplace data
 // layer. This is the PUBLIC marketplace directory of licensed
@@ -181,6 +182,8 @@ export async function setVendorVerified(
     .update({ is_verified: verified })
     .eq('id', vendorId);
   if (error) throw error;
+  // Slice 166 — audit log, after success only; never throws.
+  await logOperatorAction({ action: verified ? 'vendor_verified' : 'vendor_unverified', targetType: 'vendor', targetId: vendorId, detail: { verified } });
 }
 
 export async function setVendorSubscription(
@@ -197,6 +200,8 @@ export async function setVendorSubscription(
     .update({ subscription_status: status })
     .eq('id', vendorId);
   if (error) throw error;
+  // Slice 166 — audit log, after success only; never throws.
+  await logOperatorAction({ action: 'vendor_subscription', targetType: 'vendor', targetId: vendorId, detail: { status } });
 }
 
 // Send an opt-in bid request to ONE chosen verified vendor. The

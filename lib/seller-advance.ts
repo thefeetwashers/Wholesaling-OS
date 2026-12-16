@@ -1,5 +1,6 @@
 import { supabase, supabaseConfigured } from './supabase';
 import { OPERATOR_EMAIL } from './funding';
+import { logOperatorAction } from './operator-audit';
 
 // Slice 122 — Fast-Cash Seller Moving Advance data layer. A REQUEST
 // for operator review only. No advance is promised or guaranteed by
@@ -103,4 +104,6 @@ export async function setAdvanceStatus(
     .update({ status })
     .eq('id', requestId);
   if (error) throw error;
+  // Slice 166 — audit log, after success only; never throws.
+  await logOperatorAction({ action: 'seller_advance_status', targetType: 'seller_advance_request', targetId: requestId, detail: { status } });
 }

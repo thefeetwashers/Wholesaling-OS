@@ -1,4 +1,5 @@
 import { supabase, supabaseConfigured } from './supabase';
+import { logOperatorAction } from './operator-audit';
 
 // Slice 133 item 2 — proof-of-funds verification.
 //
@@ -196,6 +197,14 @@ export async function setPofStatus(
       'The decision did not save — the document may not exist, or the Slice 133 migration has not been applied yet.',
     );
   }
+  // Slice 166 — audit log, after success only; never throws.
+  await logOperatorAction({
+    action: status === 'verified' ? 'pof_verified' : 'pof_rejected',
+    targetType: 'buyer_pof_document',
+    targetId: documentId,
+    detail: { status },
+    operatorUserId,
+  });
   return data as PofDocument;
 }
 

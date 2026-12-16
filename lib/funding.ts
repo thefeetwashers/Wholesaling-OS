@@ -1,4 +1,5 @@
 import { supabase, supabaseConfigured } from './supabase';
+import { logOperatorAction } from './operator-audit';
 
 // Capital & Lending Module — data layer for the opt-in commercial
 // funding workflow. Every read/write here goes through Supabase RLS;
@@ -332,6 +333,17 @@ export async function setFundingRequestStatus(
       note: opts.note || null,
     }).catch(() => {});
   }
+  // Slice 166 — operator actions only: audit log, after success
+  // only; never throws (logOperatorAction swallows its errors).
+  if (opts?.actorRole === 'operator') {
+    await logOperatorAction({
+      action: 'funding_status_operator',
+      targetType: 'funding_request',
+      targetId: requestId,
+      detail: { from: opts?.oldStatus ?? null, to: status },
+      operatorUserId: opts?.userId || null,
+    });
+  }
 }
 
 // Slice 120, item 5 — status history. One row per status change;
@@ -451,6 +463,8 @@ export async function setFundingFee(
     .update({ fee_percentage: feePercentage, fee_amount: feeAmount })
     .eq('id', requestId);
   if (updateError) throw updateError;
+  // Slice 166 — audit log, after success only; never throws.
+  await logOperatorAction({ action: 'funding_fee_set', targetType: 'funding_request', targetId: requestId, detail: { fee_percentage: feePercentage, fee_amount: feeAmount } });
   return feeAmount ?? 0;
 }
 
@@ -480,6 +494,8 @@ export async function markFeePaid(
     })
     .eq('id', requestId);
   if (error) throw error;
+  // Slice 166 — audit log, after success only; never throws.
+  await logOperatorAction({ action: 'funding_fee_paid', targetType: 'funding_request', targetId: requestId, detail: { amount, paid_at: paidAt } });
 }
 
 // Slice 130 — operator only: set the term sheet's interest rate
@@ -509,6 +525,8 @@ export async function setFundingRateTerm(
     .update({ interest_rate: rate, loan_term_months: termMonths })
     .eq('id', requestId);
   if (error) throw error;
+  // Slice 166 — audit log, after success only; never throws.
+  await logOperatorAction({ action: 'funding_rate_term_set', targetType: 'funding_request', targetId: requestId, detail: { rate, term_months: termMonths } });
 }
 
 export async function loadMyLenderBox(userId: string): Promise<LenderBox | null> {
@@ -580,6 +598,8 @@ export async function setLenderVerified(
     .update({ is_verified_partner: verified })
     .eq('id', boxId);
   if (error) throw error;
+  // Slice 166 — audit log, after success only; never throws.
+  await logOperatorAction({ action: verified ? 'lender_verified' : 'lender_unverified', targetType: 'lender_box', targetId: boxId, detail: { verified } });
 }
 
 // Operator only: every lender box, with the lender's email attached

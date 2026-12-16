@@ -30,6 +30,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { supabase } from '../lib/supabase';
+import { logOperatorAction } from '../lib/operator-audit';
 
 interface SaaSRow {
   id: string;
@@ -149,6 +150,8 @@ export default function AdminSaaSDashboard() {
         return;
       }
       setRows((prev) => prev.map((r) => (r.id === row.id ? { ...r, plan_status: nextStatus } : r)));
+      // Slice 166 — audit log, after the verified save only; never throws.
+      await logOperatorAction({ action: 'saas_plan_status', targetType: 'saas_subscription', targetId: row.id, detail: { from: row.plan_status ?? null, to: nextStatus } });
     } catch (err) {
       setErrorMessage(err instanceof Error ? err.message : 'Could not update the plan status.');
     } finally {

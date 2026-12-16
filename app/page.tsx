@@ -19,6 +19,7 @@ import DashboardBand from '../components/DashboardBand';
 import CommandCenter from '../components/CommandCenter';
 import DealFlow from '../components/DealFlow';
 import FirstDealPath from '../components/FirstDealPath';
+import DeskSetupChecklist from '../components/DeskSetupChecklist';
 import Sprint from '../components/Sprint';
 import DealRadar from '../components/DealRadar';
 import AuctionFeed from '../components/AuctionFeed';
@@ -427,7 +428,7 @@ export default function Home() {
 
   return (
     <div>
-      <p className="ws-buildtag">WholesalingOS — Production Build, Slice 165</p>
+      <p className="ws-buildtag">WholesalingOS — Production Build, Slice 166</p>
       {/* Slice 132, Part 5 — landing nav. Join goes to /join; Sign in
           goes to #signin, exactly the way the app already reaches
           sign-in (the AuthPanel lives in the #signin block below,
@@ -539,6 +540,11 @@ export default function Home() {
                     own real records (lib/first-deal-path) — never
                     hand-checked, never faked. */}
                 {role === 'wholesaler' && userId && <FirstDealPath userId={userId} onNavigate={setView} />}
+                {/* Slice 166 — the newcomer desk-setup checklist,
+                    directly under the First Deal Path: five setup
+                    steps computed from the wholesaler's own real
+                    records (lib/desk-setup) — no stored state. */}
+                {role === 'wholesaler' && userId && <DeskSetupChecklist userId={userId} onNavigate={setView} />}
                 <section style={{ background: 'linear-gradient(135deg, #064e3b 0%, #0b2e26 55%, #0b1220 100%)', border: '1px solid rgba(16,185,129,0.35)', borderRadius: 14, padding: '18px 20px' }}>
                   <h2 style={{ margin: '0 0 4px', fontSize: 20 }}>Your dashboard</h2>
                   <p style={{ fontSize: 13.5, color: '#cbd5e1', margin: 0, maxWidth: 720 }}>Your office at a glance — your portal below, your pipeline, and the marketplace in one place.</p>
