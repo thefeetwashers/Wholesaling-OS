@@ -43,11 +43,16 @@ export default function KanbanBoard({ userId, onOpenPath }: { userId: string; on
   const [dragId, setDragId] = useState<string | null>(null);
   const [skipTarget, setSkipTarget] = useState<Lead | null>(null);
   const [error, setError] = useState('');
+  // Slice 163 (G-DATA-3): a failed lead load is its own state —
+  // never silently an empty board (which reads as data loss).
+  const [loadError, setLoadError] = useState('');
 
   const todayISO = useMemo(() => new Date().toISOString().slice(0, 10), []);
 
   const refresh = () => {
-    loadLeads(userId).then((rows) => setLeads(rows || [])).catch(() => setLeads([]));
+    loadLeads(userId)
+      .then((rows) => { setLeads(rows || []); setLoadError(''); })
+      .catch((e: unknown) => setLoadError(e instanceof Error ? e.message : 'the load failed'));
   };
   useEffect(refresh, [userId]);
   useEffect(() => {
@@ -74,7 +79,16 @@ export default function KanbanBoard({ userId, onOpenPath }: { userId: string; on
     }
   };
 
-  if (!leads) return <p style={{ fontSize: 14, color: '#94a3b8' }}>Loading your pipeline…</p>;
+  if (!leads) {
+    if (loadError) {
+      return (
+        <p style={{ fontSize: 14, color: '#fca5a5' }}>
+          Your leads could not load — {loadError}. Refresh to try again; nothing was deleted.
+        </p>
+      );
+    }
+    return <p style={{ fontSize: 14, color: '#94a3b8' }}>Loading your pipeline…</p>;
+  }
 
   const counts = new Map<string, number>();
   counts.set('all', leads.length);
@@ -104,6 +118,11 @@ export default function KanbanBoard({ userId, onOpenPath }: { userId: string; on
   return (
     <section>
       <h2>📋 Pipeline Board</h2>
+      {loadError && (
+        <p style={{ fontSize: 13.5, color: '#fca5a5' }}>
+          Your leads could not load — {loadError}. Refresh to try again; nothing was deleted.
+        </p>
+      )}
       <p style={{ fontSize: 13.5, color: '#cbd5e1', maxWidth: 760 }}>
         <strong>How this board works:</strong> every lead you own sits in a column by stage — New, Contacted,
         Qualified, Under Contract, Assigned, Closed, Dead. Each card shows the owner&apos;s name, phone, and

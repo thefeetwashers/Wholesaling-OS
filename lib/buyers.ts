@@ -1,6 +1,9 @@
 import { supabase, supabaseConfigured } from './supabase';
 
-// Buyer shape matches production/schema.sql public.buyers exactly.
+// Buyer shape matches public.buyers as created and altered by the
+// committed migrations in supabase/migrations/ (there is no
+// schema.sql in this repo; a live-schema baseline dump is the
+// Slice 163 audit's G-DATA-1 follow-up).
 // states is a text[] in the database; the UI edits it as a comma list.
 export interface BuyerRow {
   id?: string;

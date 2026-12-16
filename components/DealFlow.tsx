@@ -115,6 +115,7 @@ export default function DealFlow({ userId }: { userId: string }) {
 
   return (
     <section
+      id="deal-flow"
       style={{
         background: 'linear-gradient(135deg, #064e3b 0%, #0b2e26 55%, #0b1220 100%)',
         border: '1px solid rgba(16,185,129,0.35)',

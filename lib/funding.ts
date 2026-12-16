@@ -39,7 +39,9 @@ export const FUNDING_STATUSES: FundingStatus[] = [
 ];
 
 // Transactional funding is direct from the operator; every other
-// program goes to the ISO network of verified partner lenders.
+// program goes to the ISO network — lenders the operator has
+// marked verified in this platform (Slice 163, G-HON-1: the flag
+// is an in-platform operator mark, not an external partnership).
 export function routingFor(financingType: FundingType): RoutingTrack {
   return financingType === 'transactional'
     ? 'direct_feet_washers'
@@ -49,7 +51,7 @@ export function routingFor(financingType: FundingType): RoutingTrack {
 export function routingLabel(track: RoutingTrack): string {
   return track === 'direct_feet_washers'
     ? 'Direct — The Feet Washers, Inc.'
-    : 'ISO network — verified partner lenders only';
+    : 'ISO network — lenders the operator has marked verified in this platform';
 }
 
 export const US_STATES: { code: string; name: string }[] = [
@@ -398,11 +400,15 @@ export async function loadFundingRequestHistory(
 // verified, agreement-accepted boxes covering this state and program
 // and returns only the count. A requester learns how many lenders
 // can see their packet — never who they are.
+// Slice 163 (G-DATA-2): an error (or an unconfigured client / no
+// state to count against) returns null — unknown — never 0, so
+// "the count failed" is never displayed as "0 lenders". A true
+// zero from the database still returns 0.
 export async function countMatchedLenders(
   propertyState: string | null | undefined,
   financingType: FundingType
-): Promise<number> {
-  if (!supabaseConfigured || !supabase || !propertyState) return 0;
+): Promise<number | null> {
+  if (!supabaseConfigured || !supabase || !propertyState) return null;
   const { count, error } = await supabase
     .from('lender_boxes')
     .select('id', { count: 'exact', head: true })
@@ -410,7 +416,7 @@ export async function countMatchedLenders(
     .eq('partner_agreement_accepted', true)
     .contains('states_covered', [propertyState])
     .contains('lending_types', [financingType]);
-  if (error) return 0;
+  if (error) return null;
   return count ?? 0;
 }
 

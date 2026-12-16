@@ -26,9 +26,12 @@ export async function loadCalendarEntries(userId: string): Promise<CalendarEntry
       .select('property_address, city, status, follow_up_date')
       .eq('owner_id', userId)
       .limit(1000),
-    loadMyListings(userId).catch(() => []),
+    // Slice 163 (G-DATA-5): sub-load errors propagate (the Slice
+    // 145 pattern) instead of silently emptying part of the grid.
+    loadMyListings(userId),
   ]);
   if (filesRes.error) throw filesRes.error;
+  if (leadsRes.error) throw leadsRes.error;
   const addressByListing: Record<string, string> = {};
   for (const l of listings) {
     if (l.id) addressByListing[l.id] = l.deals?.documents?.property_address || 'Property';
@@ -47,18 +50,16 @@ export async function loadCalendarEntries(userId: string): Promise<CalendarEntry
       entries.push({ dateISO: f.target_closing_date.slice(0, 10), kind: 'closing', label: address });
     }
   }
-  if (!leadsRes.error) {
-    for (const l of (leadsRes.data || []) as {
-      property_address: string; city?: string; status: string; follow_up_date?: string | null;
-    }[]) {
-      if (!l.follow_up_date) continue;
-      if (l.status === 'closed' || l.status === 'dead') continue;
-      entries.push({
-        dateISO: l.follow_up_date.slice(0, 10),
-        kind: 'followup',
-        label: l.city ? `${l.property_address}, ${l.city}` : l.property_address,
-      });
-    }
+  for (const l of (leadsRes.data || []) as {
+    property_address: string; city?: string; status: string; follow_up_date?: string | null;
+  }[]) {
+    if (!l.follow_up_date) continue;
+    if (l.status === 'closed' || l.status === 'dead') continue;
+    entries.push({
+      dateISO: l.follow_up_date.slice(0, 10),
+      kind: 'followup',
+      label: l.city ? `${l.property_address}, ${l.city}` : l.property_address,
+    });
   }
   entries.sort((a, b) => (a.dateISO < b.dateISO ? -1 : a.dateISO > b.dateISO ? 1 : 0));
   return entries;

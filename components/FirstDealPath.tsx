@@ -37,12 +37,18 @@ export default function FirstDealPath({
   onNavigate?: (view: string) => void;
 }) {
   const [state, setState] = useState<FirstDealPathState | null>(null);
+  // Slice 163 (G-NEW-7): a failed load is its own state — never
+  // an eternal "Loading…" and never a fake all-unchecked path.
+  const [loadError, setLoadError] = useState(false);
+  // Slice 163 (G-NEW-4): the dismissible "start here" pointer,
+  // shown only while no step is done yet.
+  const [startHereDismissed, setStartHereDismissed] = useState(false);
 
   useEffect(() => {
     let live = true;
     loadFirstDealPath(userId)
-      .then((s) => { if (live) setState(s); })
-      .catch(() => { if (live) setState(null); });
+      .then((s) => { if (live) { setState(s); setLoadError(s.loadFailed); } })
+      .catch(() => { if (live) setLoadError(true); });
     return () => { live = false; };
   }, [userId]);
 
@@ -87,7 +93,7 @@ export default function FirstDealPath({
             <>
               {routeBtn('/distressed-finder', 'Distressed Finder', true)}
               {viewBtn('probate', 'Probate Leads desk')}
-              {viewBtn('records', 'County Desk')}
+              {viewBtn('records', 'Counties & Title — the county desk')}
             </>
           ),
         },
@@ -117,7 +123,7 @@ export default function FirstDealPath({
           actions: (
             <>
               {viewBtn('board', 'Open the Pipeline Board', true)}
-              {viewBtn('comms', 'Scripts & Outreach — what to say')}
+              {viewBtn('comms', 'Comms Center — scripts & outreach')}
               {routeBtn('/school', 'WholesalingOS School')}
             </>
           ),
@@ -168,7 +174,7 @@ export default function FirstDealPath({
     : [];
 
   return (
-    <section style={{ background: '#1e293b', border: '1px solid rgba(16,185,129,0.35)', borderRadius: 14, padding: '18px 20px', marginTop: 16 }}>
+    <section id="first-deal-path" style={{ background: '#1e293b', border: '1px solid rgba(16,185,129,0.35)', borderRadius: 14, padding: '18px 20px', marginTop: 16 }}>
       <h2 style={{ margin: '0 0 4px', fontSize: 20 }}>🏁 First Deal Path — from lead to closed deal</h2>
       <p style={{ fontSize: 13.5, color: '#cbd5e1', margin: 0, maxWidth: 760 }}>
         This path is the whole business in seven steps. Each step checks itself off from what you
@@ -176,7 +182,18 @@ export default function FirstDealPath({
         {state && <> You are at <strong style={{ color: '#fff' }}>{state.doneCount} of 7</strong> steps.</>}
       </p>
 
-      {state === null ? (
+      {state && state.doneCount === 0 && !startHereDismissed && (
+        <p style={{ fontSize: 13.5, color: '#fde68a', background: 'rgba(245,158,11,0.12)', border: '1px solid rgba(245,158,11,0.4)', borderRadius: 8, padding: '8px 12px', marginTop: 12 }}>
+          New here? Start here — this path is your first deal, step by step — start at step 1.{' '}
+          <button type="button" onClick={() => setStartHereDismissed(true)} style={{ background: 'none', border: 'none', color: '#fde68a', cursor: 'pointer', fontSize: 13.5, textDecoration: 'underline', padding: 0 }}>Dismiss</button>
+        </p>
+      )}
+
+      {loadError ? (
+        <p style={{ fontSize: 13.5, color: '#fca5a5', marginTop: 12 }}>
+          Your path could not load — refresh to try again. Your records are saved; nothing was lost.
+        </p>
+      ) : state === null ? (
         <p style={{ fontSize: 13.5, color: '#94a3b8', marginTop: 12 }}>Loading your path…</p>
       ) : (
         <ol style={{ listStyle: 'none', padding: 0, margin: '14px 0 0', display: 'grid', gap: 10 }}>

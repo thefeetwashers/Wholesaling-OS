@@ -103,6 +103,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           This app does not scrape, auto-dial, or auto-send messages.
           <br />
           <a href="/privacy">Privacy Policy</a> · <a href="/terms">Terms of Service</a>
+          {' '}· <a href="/verify">How We Verify</a> · <a href="/ledger">Verification Ledger</a>
+          {' '}· <a href="/charter">The Charter</a> · <a href="/audit">The 10-Minute Audit</a>
         </footer>
       </body>
     </html>

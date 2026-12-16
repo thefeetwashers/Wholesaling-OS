@@ -35,8 +35,10 @@ export async function loadStaleMoney(userId: string): Promise<{ items: StaleItem
       .select('listing_id, emd_status, emd_deadline, emd_amount_required, target_closing_date, outcome')
       .eq('owner_id', userId)
       .limit(500),
-    loadMyListings(userId).catch(() => []),
-    loadDisbursements(userId).catch(() => []),
+    // Slice 163 (G-DATA-5): sub-load errors propagate (the Slice
+    // 145 pattern) instead of silently zeroing part of the board.
+    loadMyListings(userId),
+    loadDisbursements(userId),
   ]);
   if (filesRes.error) throw filesRes.error;
   const byListing: Record<string, { address: string; fee: number | null }> = {};
@@ -44,7 +46,7 @@ export async function loadStaleMoney(userId: string): Promise<{ items: StaleItem
     if (l.id) {
       byListing[l.id] = {
         address: l.deals?.documents?.property_address || 'Property',
-        fee: l.deals?.assignment_fee != null ? Number(l.deals.assignment_fee) : null,
+        fee: (l.deals as { assignment_fee?: number | null } | null | undefined)?.assignment_fee != null ? Number((l.deals as { assignment_fee?: number | null }).assignment_fee) : null,
       };
     }
   }

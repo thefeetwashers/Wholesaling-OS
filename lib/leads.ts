@@ -1,6 +1,9 @@
 import { supabase, supabaseConfigured } from './supabase';
 
-// Lead shape matches production/schema.sql public.leads exactly.
+// Lead shape matches public.leads as created and altered by the
+// committed migrations in supabase/migrations/ (there is no
+// schema.sql in this repo; a live-schema baseline dump is the
+// Slice 163 audit's G-DATA-1 follow-up).
 // status must be one of: new, contacted, qualified, under_contract,
 // assigned, closed, dead. No other status is used anywhere.
 export type LeadStatus = 'new' | 'contacted' | 'qualified' | 'under_contract' | 'assigned' | 'closed' | 'dead';

@@ -167,8 +167,8 @@ export default function Landing({ onPickRole, userId, onOpenJvRoom }: { onPickRo
           own, the platform&rsquo;s first buyer is its operator: <strong>The Feet Washers, Inc.</strong> buys
           houses for cash in Florida. Reach them at{' '}
           <a href="mailto:thefeetwashers@gmail.com" style={{ color: '#93c5fd' }}>thefeetwashers@gmail.com</a>{' '}
-          or <a href="tel:+17729716129" style={{ color: '#93c5fd' }}>772-971-6129</a> — a person answers,
-          and there is no fee to talk.
+          or <a href="tel:+17729716129" style={{ color: '#93c5fd' }}>772-971-6129</a> — reach out and the
+          operator will get back to you. There is no fee to talk.
         </p>
       </section>
 
@@ -259,6 +259,8 @@ export function LandingFooter({ userId }: { userId?: string | null }) {
           <a href="/charter" style={link}>The Charter</a>
           <a href="/audit" style={link}>The 10-Minute Audit</a>
           <a href="/school" style={link}>WholesalingOS School — free lessons</a>
+          <a href="/learn" style={link}>Learn</a>
+          <a href="/roadmap" style={link}>Roadmap</a>
           <span style={{ color: '#94a3b8' }}>WholesalingOS is software, not legal, tax, or investment advice. Contract templates carry an attorney-review flag — use your own attorney for your state.</span>
         </div>
       </div>

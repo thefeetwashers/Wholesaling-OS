@@ -61,10 +61,14 @@ export interface SprintState {
 }
 
 export async function loadSprint(userId: string): Promise<SprintState> {
+  // Slice 163 (G-DATA-5): sub-load errors propagate (the Slice
+  // 145 pattern) instead of silently reading as "not done yet".
+  // loadSellerPageSettings keeps its own null-on-error contract
+  // (null = no settings row readable, seller page reads not-live).
   const [counties, settings, leads] = await Promise.all([
-    loadUserCounties(userId).catch(() => []),
-    loadSellerPageSettings(userId).catch(() => null),
-    loadLeads(userId).catch(() => null),
+    loadUserCounties(userId),
+    loadSellerPageSettings(userId),
+    loadLeads(userId),
   ]);
   const log = loadRequestLog();
   return {

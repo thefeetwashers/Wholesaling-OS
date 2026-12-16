@@ -63,7 +63,9 @@ export default function Contracts({ userId, userEmail }: { userId: string | null
   // direct-track packet list above) and the matched-lender count for
   // each, plus the operator's per-request fee inputs.
   const [myIsoRequests, setMyIsoRequests] = useState<FundingRequest[]>([]);
-  const [matchedCounts, setMatchedCounts] = useState<Record<string, number>>({});
+  // Slice 163 (G-DATA-2): a stored null means the count FAILED
+  // (unknown) — distinct from a true 0 and from not-yet-counted.
+  const [matchedCounts, setMatchedCounts] = useState<Record<string, number | null>>({});
   const [feePctInput, setFeePctInput] = useState<Record<string, string>>({});
   const [feePaidAmtInput, setFeePaidAmtInput] = useState<Record<string, string>>({});
   const [feePaidDateInput, setFeePaidDateInput] = useState<Record<string, string>>({});
@@ -450,18 +452,20 @@ export default function Contracts({ userId, userEmail }: { userId: string | null
             <div style={{ marginTop: 16 }}>
               <h4 style={{ margin: '0 0 4px' }}>My ISO-network funding requests</h4>
               <p style={{ fontSize: 12.5, color: '#94a3b8', margin: '0 0 8px' }}>
-                These packets went to the ISO network of verified partner lenders. The count below
-                is how many verified lenders cover this state and program — their names, companies,
-                and criteria are never shown to you.
+                Lenders the operator has marked verified in this platform can open this packet in
+                their lender dashboard. The count below is how many such lenders cover this state
+                and program — their names, companies, and criteria are never shown to you.
               </p>
               <ul style={{ fontSize: 13 }}>
                 {myIsoRequests.map((r) => (
                   <li key={r.id} style={{ marginBottom: 10 }}>
                     <strong>{r.property_address || 'Property address not given'}</strong> · {r.financing_type} · {r.property_state || '—'} · status: {r.status}
                     <br />
-                    {r.id && matchedCounts[r.id] != null
-                      ? `${matchedCounts[r.id]} verified lender(s) cover this state and program.`
-                      : 'Counting verified lenders that cover this state and program…'}
+                    {r.id && matchedCounts[r.id] === undefined
+                      ? 'Counting lenders the operator has marked verified in this platform that cover this state and program…'
+                      : r.id && matchedCounts[r.id] === null
+                        ? 'The matched-lender count could not be counted — try refreshing.'
+                        : `${matchedCounts[r.id as string]} lender(s) the operator has marked verified in this platform cover this state and program.`}
                     {feeReceivedBadge(r) && <><br /><span>{feeReceivedBadge(r)}</span></>}
                     {r.id && <FundingHistoryList requestId={r.id} />}
                   </li>

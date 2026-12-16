@@ -38,7 +38,10 @@ export const SHELL_VIEWS: ShellView[] = [
   { key: 'jvcalc', label: 'JV Split', icon: '🧮', group: 'Pipeline' },
   { key: 'listings', label: 'My Listings', icon: '📣', group: 'Pipeline' },
   { key: 'buyers', label: 'Buyers', icon: '💵', group: 'Network' },
-  { key: 'cashbuyers', label: 'Cash Buyers', icon: '💰', group: 'Network' },
+  // Slice 163 (G-NAV-1): renamed so the two "Cash Buyers" doors
+  // can be told apart — this one is the private CRM/blast desk;
+  // the Marketplace dropdown's /buyers link is the public one.
+  { key: 'cashbuyers', label: 'Cash Buyers — My List & Blast', icon: '💰', group: 'Network' },
   { key: 'jvboard', label: 'JV Board', icon: '🤝', group: 'Network' },
   { key: 'directory', label: 'Lenders & Vendors', icon: '🧰', group: 'Network' },
   { key: 'titles', label: 'Title Companies', icon: '🏛️', group: 'Network' },
@@ -60,6 +63,16 @@ export default function Sidebar({
   onReportProblem?: () => void;
 }) {
   const [marketOpen, setMarketOpen] = useState(false);
+  // Slice 163 (G-NAV-2c): Deal Flow and First Deal Path are
+  // sections ON the dashboard — switching to the dashboard and
+  // then scrolling to the section, so the click visibly lands
+  // somewhere even when the user is already on the dashboard.
+  const goDashboardSection = (id: string) => {
+    onView('dashboard');
+    const tryScroll = () => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    requestAnimationFrame(tryScroll);
+    window.setTimeout(tryScroll, 300);
+  };
   const item = (v: ShellView) => (
     <button
       key={v.key}
@@ -100,7 +113,7 @@ export default function Sidebar({
                 sits at the top. Reached with onView('dashboard')
                 exactly the way Buyer Networks below reaches the
                 Cash Buyers view — no new route invented. */}
-            <button className="ws-side-item" onClick={() => onView('dashboard')}>
+            <button className="ws-side-item" onClick={() => goDashboardSection('deal-flow')}>
               <span className="ws-side-ico">🧭</span>
               Deal Flow
             </button>
@@ -108,8 +121,10 @@ export default function Sidebar({
                 dashboard too, where the guided seven-step path
                 sits directly under the Deal Flow strip. Reached
                 with onView('dashboard') exactly like Deal Flow
-                above — no new route invented. */}
-            <button className="ws-side-item" onClick={() => onView('dashboard')}>
+                above — no new route invented. Slice 163
+                (G-NAV-2c): both items now also scroll to their
+                dashboard section (ids deal-flow / first-deal-path). */}
+            <button className="ws-side-item" onClick={() => goDashboardSection('first-deal-path')}>
               <span className="ws-side-ico">🏁</span>
               First Deal Path
             </button>
@@ -119,7 +134,7 @@ export default function Sidebar({
             </a>
             <a className="ws-side-item" style={{ textDecoration: 'none' }} href="/buyers">
               <span className="ws-side-ico">💵</span>
-              Cash Buyers
+              Cash Buyers — Public Buy Boxes
             </a>
             <button className="ws-side-item" onClick={() => onView('cashbuyers')}>
               <span className="ws-side-ico">🤝</span>

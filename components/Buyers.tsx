@@ -64,7 +64,7 @@ export default function Buyers({ userId, userEmail }: { userId: string | null; u
         <input placeholder="States, e.g. FL" value={form.states} onChange={(e) => setForm({ ...form, states: e.target.value })} />
         <input placeholder="Buy box, e.g. single-family under 70% ARV in 34982" value={form.buy_box} onChange={(e) => setForm({ ...form, buy_box: e.target.value })} />
         <label>Your working tier (manual, 1–3) <input type="number" min={1} max={3} value={form.tier} onChange={(e) => setForm({ ...form, tier: Number(e.target.value) })} /></label>
-        <label><input type="checkbox" checked={form.verified_pof} onChange={(e) => setForm({ ...form, verified_pof: e.target.checked })} /> Proof of funds verified</label>
+        <label><input type="checkbox" checked={form.verified_pof} onChange={(e) => setForm({ ...form, verified_pof: e.target.checked })} /> Proof of funds verified by me (private note — not the platform&apos;s verified badge)</label>
         <button onClick={addBuyer}>Add buyer</button>
       </div>
       {buyers.length === 0 && <p>No buyers yet. Add your first buyer above. Empty areas mean: no buyer data yet.</p>}
@@ -73,7 +73,7 @@ export default function Buyers({ userId, userEmail }: { userId: string | null; u
           when unset (never a guessed type, never a raw value). */}
       <ScreenGuard email={userEmail || ''}><ul>{buyers.map((b) => {
         const typeLabel = buyerTypeLabel(b.buyer_type);
-        return <li key={b.id || b.name}><strong>{b.name}</strong>{typeLabel ? ` — ${typeLabel}` : ''}, {(b.states || []).join(', ')}, Your working tier {b.tier}, POF: {b.verified_pof ? 'Yes' : 'No'} — {b.buy_box}</li>;
+        return <li key={b.id || b.name}><strong>{b.name}</strong>{typeLabel ? ` — ${typeLabel}` : ''}, {(b.states || []).join(', ')}, Your working tier {b.tier}, POF (my note): {b.verified_pof ? 'Yes' : 'No'} — {b.buy_box}</li>;
       })}</ul></ScreenGuard>
     </section>
   );

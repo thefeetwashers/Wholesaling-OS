@@ -97,17 +97,21 @@ export default function RequestFundingModal({
         title_officer_email: titleOfficerEmail.trim() || null,
       });
       setMessage(
-        `Request submitted — routed ${track === 'direct_feet_washers' ? 'direct to The Feet Washers, Inc.' : 'to verified partner lenders in the ISO network'}. Status: submitted.`
+        `Request submitted — routed ${track === 'direct_feet_washers' ? 'direct to The Feet Washers, Inc.' : 'to lenders the operator has marked verified in this platform in the ISO network'}. Status: submitted.`
       );
       // Slice 120, item 4: right after an ISO submission, tell the
       // requester how many verified lenders cover this state and
       // program — a count only, never names or contacts. Counted
-      // from the real lender boxes; a failed count is simply omitted.
+      // from the real lender boxes. Slice 163 (G-DATA-2): a failed
+      // count comes back null and is reported as could-not-be-counted,
+      // never as 0 lenders.
       if (track !== 'direct_feet_washers') {
         countMatchedLenders(propertyState, financingType)
           .then((n) => {
             setMessage(
-              `Request submitted — routed to verified partner lenders in the ISO network. Status: submitted. ${n} verified lender(s) cover this state and program.`
+              n === null
+                ? 'Request submitted — routed to lenders the operator has marked verified in this platform in the ISO network. Status: submitted. The matched-lender count could not be counted.'
+                : `Request submitted — routed to lenders the operator has marked verified in this platform in the ISO network. Status: submitted. ${n} such lender(s) cover this state and program.`
             );
           })
           .catch(() => {});
@@ -127,7 +131,7 @@ export default function RequestFundingModal({
         Routing: <strong>{routingLabel(track)}</strong>
         {financingType === 'transactional'
           ? ' — transactional funding is direct from The Feet Washers, Inc.'
-          : ' — fix-and-flip, bridge, and DSCR requests go only to verified partner lenders whose lending box covers your state and program.'}
+          : ' — fix-and-flip, bridge, and DSCR requests go only to lenders the operator has marked verified in this platform whose lending box covers your state and program.'}
         {' '}Only the packet below is shared. Your leads, seller contacts, and assignment fees are never in it.
       </p>
       {!supabaseConfigured && (

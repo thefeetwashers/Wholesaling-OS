@@ -55,6 +55,10 @@ export default function PublicCalculator({ userId, onOpenJvRoom }: { userId?: st
   }, [arv, repairs, contract, land, partnerPct, referral, expenses, price, rent]);
 
   return (
+    <div>
+      <p style={{ fontSize: 13, color: '#fbbf24', margin: '0 0 12px' }}>
+        Example numbers are filled in so you can see the math — replace every figure with your own deal&apos;s numbers. Nothing here is saved.
+      </p>
     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 12 }}>
       <div style={panel}>
         <h3 style={{ margin: '0 0 4px', fontSize: 16 }}>The 70% rule — your Maximum Allowable Offer</h3>
@@ -160,6 +164,7 @@ export default function PublicCalculator({ userId, onOpenJvRoom }: { userId?: st
           onClose={() => setShowBid(false)}
         />
       )}
+    </div>
     </div>
   );
 }

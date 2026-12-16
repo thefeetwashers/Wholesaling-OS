@@ -24,10 +24,13 @@ export default function ClosingCalendar({ userId }: { userId: string }) {
   const [cursor, setCursor] = useState({ y: now.getFullYear(), m: now.getMonth() });
   const [entries, setEntries] = useState<CalendarEntry[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
+  // Slice 163 (G-DATA-5): a failed load shows an error line —
+  // an empty grid alone would read as "nothing is due".
+  const [loadError, setLoadError] = useState(false);
 
   useEffect(() => {
     let live = true;
-    loadCalendarEntries(userId).then((e) => { if (live) setEntries(e); }).catch(() => { /* empty grid, honestly */ });
+    loadCalendarEntries(userId).then((e) => { if (live) { setEntries(e); setLoadError(false); } }).catch(() => { if (live) setLoadError(true); });
     return () => { live = false; };
   }, [userId]);
 
@@ -66,6 +69,11 @@ export default function ClosingCalendar({ userId }: { userId: string }) {
     <section style={{ background: '#1e293b', padding: 20, borderRadius: 12, marginTop: 24 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <h2 style={{ margin: 0 }}>📅 Closing calendar</h2>
+        {loadError && (
+          <p style={{ fontSize: 13, color: '#fca5a5', margin: 0 }}>
+            Your calendar could not load — refresh to try again. An empty grid here would hide real deadlines, so none is shown as fact.
+          </p>
+        )}
         <ProofCaption>Plotted only from recorded dates — EMD deadlines and closing dates on your escrow files, follow-ups on your leads. Nothing else is placed on this calendar.</ProofCaption>
         <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
           <button type="button" onClick={() => move(-1)} style={{ cursor: 'pointer' }}>← Prev</button>

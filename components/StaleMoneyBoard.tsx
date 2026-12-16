@@ -17,12 +17,26 @@ const WORD: Record<StaleItem['kind'], string> = {
 
 export default function StaleMoneyBoard({ userId }: { userId: string }) {
   const [state, setState] = useState<{ items: StaleItem[]; total: number } | null>(null);
+  // Slice 163 (G-DATA-5): a failed load shows an error line
+  // instead of the board silently staying hidden.
+  const [loadError, setLoadError] = useState(false);
 
   useEffect(() => {
     let live = true;
-    loadStaleMoney(userId).then((s) => { if (live) setState(s); }).catch(() => { /* board stays hidden rather than guessing */ });
+    loadStaleMoney(userId).then((s) => { if (live) { setState(s); setLoadError(false); } }).catch(() => { if (live) setLoadError(true); });
     return () => { live = false; };
   }, [userId]);
+
+  if (loadError) {
+    return (
+      <section style={{ background: '#1e293b', padding: 20, borderRadius: 12, marginTop: 24 }}>
+        <h2 style={{ marginTop: 0 }}>💰 Money sitting still</h2>
+        <p style={{ fontSize: 13.5, color: '#fca5a5', margin: 0 }}>
+          This board could not load — refresh to try again. Nothing was deleted.
+        </p>
+      </section>
+    );
+  }
 
   if (!state || state.items.length === 0) return null;
   const money = (n: number) => `$${Math.round(n).toLocaleString('en-US')}`;

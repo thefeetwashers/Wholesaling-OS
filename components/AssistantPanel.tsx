@@ -121,6 +121,9 @@ export default function AssistantPanel({ userId }: { userId: string | null }) {
           on the server (Vercel env: <code>AI_PROVIDER</code> = anthropic, openai, or google, plus{' '}
           <code>AI_API_KEY</code>). One key, the owner's own AI account and bill — the panel will light up here
           automatically. Nothing in this panel is simulated in the meantime.
+          <br />
+          This Assistant runs on the platform owner's key. Your own AI — the Deal Copilot in the
+          bottom corner — runs on the key you saved in My Providers.
         </p>
       )}
       {connected && (

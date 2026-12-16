@@ -18,12 +18,26 @@ const STATUS_LABEL: Record<string, string> = {
 
 export default function WeeklyReport({ userId }: { userId: string }) {
   const [report, setReport] = useState<Report | null>(null);
+  // Slice 163 (G-DATA-5): a failed load shows an error line
+  // instead of the report silently never appearing.
+  const [loadError, setLoadError] = useState(false);
 
   useEffect(() => {
     let live = true;
-    loadWeeklyReport(userId, new Date()).then((r) => { if (live) setReport(r); }).catch(() => { if (live) setReport(null); });
+    loadWeeklyReport(userId, new Date()).then((r) => { if (live) { setReport(r); setLoadError(false); } }).catch(() => { if (live) setLoadError(true); });
     return () => { live = false; };
   }, [userId]);
+
+  if (loadError) {
+    return (
+      <section style={{ background: '#1e293b', padding: 20, borderRadius: 12, marginTop: 24 }}>
+        <h2>🗓️ Your week</h2>
+        <p style={{ fontSize: 13.5, color: '#fca5a5', margin: 0 }}>
+          Your weekly report could not load — refresh to try again. Nothing was deleted.
+        </p>
+      </section>
+    );
+  }
 
   if (!report) return null;
 

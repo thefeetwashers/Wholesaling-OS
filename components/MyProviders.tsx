@@ -1545,12 +1545,11 @@ export default function MyProviders({ userId }: { userId: string | null }) {
       <p style={{ fontSize: 13.5, color: '#cbd5e1', margin: '0 0 10px', maxWidth: 720 }}>
         The AI Deal Copilot runs on your own key (BYOK) — there is no shared platform key.
         Pick a provider, paste your own free key, and the Copilot answers using your key and your quota.
-        Keys are stored as plain text in your own provider-settings row so the Copilot can use them —
-        so use a free key you can revoke and rotate.
-        The same row holds your own skip-trace, email, and SMS provider keys below — also BYOK,
-        also plain text, also your accounts and your credits only.
-        SMSGate and WhatsApp secrets are the exception: they go to the encrypted provider store,
-        and if encryption is not configured the save is refused and nothing is stored.
+        All provider secrets — the Copilot key and your own skip-trace, email, and SMS provider
+        secrets below — are encrypted at rest through the server route and are never shown in full;
+        if encryption is not configured, the save is refused and nothing is stored.
+        Only identity fields (usernames, device IDs, from numbers) are stored plainly.
+        Every key is still your own account and your credits only — use keys you can revoke and rotate.
       </p>
 
       {!supabase ? (

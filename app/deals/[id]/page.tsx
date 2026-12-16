@@ -911,6 +911,9 @@ export default function DealDetailPage() {
       </div>
 
       <h2 style={{ fontSize: 18, marginTop: 24 }}>Sold comparables</h2>
+      <p style={{ fontSize: 13, color: '#64748b' }}>
+        Comp addresses are the sold properties the wholesaler entered from public records — the address of the property for sale stays hidden.
+      </p>
       <div style={{ background: '#fff', color: '#0f172a', border: '1px solid #e2e8f0', borderRadius: 10, padding: 16 }}>
         <p style={{ fontSize: 13, color: '#64748b', marginTop: 0 }}>Entered by the wholesaler who published this deal — never pulled from another site.</p>
         {comps.length === 0 ? (

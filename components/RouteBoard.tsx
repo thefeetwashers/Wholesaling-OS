@@ -27,19 +27,34 @@ export default function RouteBoard({ userId }: { userId: string }) {
   const [leads, setLeads] = useState<Lead[] | null>(null);
   const [identity, setIdentity] = useState<OutreachIdentity | null>(null);
   const [picked, setPicked] = useState<string[]>([]);
+  // Slice 163 (G-DATA-3): a failed lead load is its own state —
+  // never silently an empty board (which reads as data loss).
+  const [loadError, setLoadError] = useState('');
 
   const todayISO = useMemo(() => new Date().toISOString().slice(0, 10), []);
 
   useEffect(() => {
     let live = true;
     loadLeads(userId)
-      .then((rows) => { if (live) setLeads(rows.filter((l) => l.status !== 'closed' && l.status !== 'dead')); })
-      .catch(() => { if (live) setLeads([]); });
+      .then((rows) => { if (live) { setLeads(rows.filter((l) => l.status !== 'closed' && l.status !== 'dead')); setLoadError(''); } })
+      .catch((e: unknown) => { if (live) setLoadError(e instanceof Error ? e.message : 'the load failed'); });
     loadOutreachIdentity(userId).then((id) => { if (live) setIdentity(id); }).catch(() => {});
     return () => { live = false; };
   }, [userId]);
 
-  if (leads === null) return null;
+  if (leads === null) {
+    if (loadError) {
+      return (
+        <section style={{ background: '#1e293b', padding: 20, borderRadius: 12, marginTop: 24, maxWidth: 720 }}>
+          <h2>🗺️ Route board — plan the drive</h2>
+          <p style={{ fontSize: 13.5, color: '#fca5a5' }}>
+            Your leads could not load — {loadError}. Refresh to try again; nothing was deleted.
+          </p>
+        </section>
+      );
+    }
+    return null;
+  }
 
   // Slice 161 — a row edited its own lead (a phone number
   // added or removed on the row): swap the updated row into

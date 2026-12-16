@@ -40,7 +40,10 @@ export async function loadTaxData(userId: string): Promise<TaxData> {
       .eq('owner_id', userId)
       .not('actual_sale_price', 'is', null)
       .limit(1000),
-    loadDisbursements(userId).catch(() => [] as Disbursement[]),
+    // Slice 163 (G-DATA-5): the disbursements sub-load error
+    // propagates (the Slice 145 pattern) instead of silently
+    // exporting a partial year.
+    loadDisbursements(userId),
   ]);
   if (dealsRes.error) throw dealsRes.error;
   const deals: ClosedDeal[] = ((dealsRes.data || []) as {

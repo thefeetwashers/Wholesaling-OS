@@ -73,7 +73,9 @@ export async function loadDeadlines(userId: string): Promise<DeadlineItem[]> {
       .select('listing_id, emd_status, emd_deadline, emd_amount_required, target_closing_date, outcome')
       .eq('owner_id', userId)
       .limit(500),
-    loadMyListings(userId).catch(() => []),
+    // Slice 163 (G-DATA-5): sub-load errors propagate (the Slice
+    // 145 pattern) instead of silently dropping the addresses.
+    loadMyListings(userId),
   ]);
   if (filesRes.error) throw filesRes.error;
   const addressByListing: Record<string, string> = {};

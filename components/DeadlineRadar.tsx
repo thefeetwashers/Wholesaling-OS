@@ -10,12 +10,26 @@ import { loadDeadlines, type DeadlineItem } from '../lib/deadlines';
 
 export default function DeadlineRadar({ userId }: { userId: string }) {
   const [items, setItems] = useState<DeadlineItem[] | null>(null);
+  // Slice 163 (G-DATA-5): a failed load is an error state, not
+  // an empty "no deadlines" list.
+  const [loadError, setLoadError] = useState(false);
 
   useEffect(() => {
     let live = true;
-    loadDeadlines(userId).then((rows) => { if (live) setItems(rows); }).catch(() => { if (live) setItems([]); });
+    loadDeadlines(userId).then((rows) => { if (live) { setItems(rows); setLoadError(false); } }).catch(() => { if (live) setLoadError(true); });
     return () => { live = false; };
   }, [userId]);
+
+  if (loadError) {
+    return (
+      <section style={{ background: '#1e293b', padding: 20, borderRadius: 12, marginBottom: 16 }}>
+        <h2 style={{ marginTop: 0 }}>Deadline radar</h2>
+        <p style={{ fontSize: 13.5, color: '#fca5a5', margin: 0 }}>
+          Your deadlines could not load — refresh to try again. Nothing was deleted.
+        </p>
+      </section>
+    );
+  }
 
   if (items === null) return null;
 

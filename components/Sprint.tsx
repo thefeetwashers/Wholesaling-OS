@@ -31,20 +31,33 @@ export default function Sprint({
   onNavigate: (view: string) => void;
 }) {
   const [state, setState] = useState<SprintState | null>(null);
+  // Slice 163 (G-DATA-5): a failed load shows an error line
+  // instead of the sprint silently never appearing.
+  const [loadError, setLoadError] = useState(false);
 
   useEffect(() => {
     let live = true;
     loadSprint(userId)
       .then((s) => {
-        if (live) setState(s);
+        if (live) { setState(s); setLoadError(false); }
       })
       .catch(() => {
-        if (live) setState(null);
+        if (live) setLoadError(true);
       });
     return () => {
       live = false;
     };
   }, [userId]);
+
+  if (loadError) {
+    return (
+      <section style={{ background: '#1e293b', padding: 20, borderRadius: 12, marginTop: 24 }}>
+        <p style={{ fontSize: 13.5, color: '#fca5a5', margin: 0 }}>
+          Your sprint progress could not load — refresh to try again. Nothing was deleted.
+        </p>
+      </section>
+    );
+  }
 
   if (!state) return null;
 

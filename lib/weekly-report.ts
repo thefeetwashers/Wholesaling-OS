@@ -49,14 +49,21 @@ export async function loadWeeklyReport(userId: string, now: Date): Promise<Weekl
   };
   if (!supabaseConfigured || !supabase) return empty;
 
-  const [leads, outreachRes, callsRes, dealsRes, disbursements, stale] = await Promise.all([
-    loadLeads(userId).catch(() => []),
+  // Slice 163 (G-DATA-5): every sub-load error propagates (the
+  // Slice 145 pattern) — a failed read fails the whole report
+  // instead of silently reporting a quieter week than the real one.
+  const [leadsResult, outreachRes, callsRes, dealsRes, disbursements, stale] = await Promise.all([
+    loadLeads(userId),
     supabase.from('outreach').select('created_at').eq('owner_id', userId).gte('created_at', weekStart).limit(2000),
     supabase.from('call_logs').select('created_at').eq('owner_id', userId).gte('created_at', weekStart).limit(2000),
     supabase.from('deals').select('actual_sale_price, assignment_fee, updated_at').eq('owner_id', userId).not('actual_sale_price', 'is', null).limit(1000),
-    loadDisbursements(userId).catch(() => []),
-    loadStaleMoney(userId).catch(() => ({ items: [], total: 0 })),
+    loadDisbursements(userId),
+    loadStaleMoney(userId),
   ]);
+  if (outreachRes.error) throw outreachRes.error;
+  if (callsRes.error) throw callsRes.error;
+  if (dealsRes.error) throw dealsRes.error;
+  const leads = leadsResult || [];
 
   const added = leads.filter((l) => (l.created_at || '').slice(0, 10) >= weekStart);
   const sourceCounts = new Map<string, number>();

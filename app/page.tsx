@@ -427,7 +427,7 @@ export default function Home() {
 
   return (
     <div>
-      <p className="ws-buildtag">WholesalingOS — Production Build, Slice 162</p>
+      <p className="ws-buildtag">WholesalingOS — Production Build, Slice 163</p>
       {/* Slice 132, Part 5 — landing nav. Join goes to /join; Sign in
           goes to #signin, exactly the way the app already reaches
           sign-in (the AuthPanel lives in the #signin block below,
@@ -583,10 +583,23 @@ export default function Home() {
                 {role === 'wholesaler' && userId && <MarketWatch userId={userId} />}
                 {role === 'wholesaler' && userId && <WeeklyReport userId={userId} />}
                 <div id="dashboard"><PortalHome userId={userId} /></div>
-                {role === 'wholesaler' && userId && <SellerPageSettingsCard userId={userId} />}
-                {role === 'wholesaler' && userId && <StorefrontSettingsCard userId={userId} />}
+                {/* Slice 163 (G-NAV-2b): the seller-page settings cards
+                    live in ONE place — the Property Owner Page & Intake
+                    view (sellerpage). The dashboard keeps a single
+                    link card pointing there instead of a second copy. */}
+                {role === 'wholesaler' && userId && (
+                  <section style={{ background: '#1e293b', padding: 16, borderRadius: 12, marginTop: 24 }}>
+                    <h2 style={{ margin: '0 0 4px', fontSize: 17 }}>🎙️ Your property owner page &amp; sign kit</h2>
+                    <p style={{ fontSize: 13.5, color: '#cbd5e1', margin: '0 0 10px' }}>
+                      Your seller page settings, storefront settings, and sign kit live under
+                      Property Owner Page &amp; Intake in the sidebar — one copy, in one place.
+                    </p>
+                    <button type="button" onClick={() => setView('sellerpage')} style={{ background: 'rgba(148,163,184,0.12)', color: '#fff', border: '1px solid rgba(148,163,184,0.35)', borderRadius: 999, padding: '8px 14px', fontSize: 13.5, fontWeight: 700, cursor: 'pointer' }}>
+                      Open Property Owner Page &amp; Intake
+                    </button>
+                  </section>
+                )}
                 {role === 'wholesaler' && userId && <MyStatesCard userId={userId} />}
-                {role === 'wholesaler' && userId && <SignKit userId={userId} />}
                 <PublicDealsSection />
                 <h2 style={{ marginTop: 24 }}>Pipeline</h2>
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
@@ -626,7 +639,7 @@ export default function Home() {
                 <p style={{ fontSize: 13, color: '#94a3b8', marginTop: 16 }}>
                   No fake leads, buyers, or deals are seeded here. Empty states are
                   honest empty states until you enter your own data. Your buyer list
-                  and leads are yours only — Row Level Security in schema.sql blocks
+                  and leads are yours only — Row Level Security in the database blocks
                   other users from reading them.
                 </p>
                 <StaleDollars userId={userId} />
@@ -689,13 +702,19 @@ export default function Home() {
             )}
             {view === 'records' && (
               <>
-                <Titles userId={userId} />
+                {/* Slice 163 (G-NAV-2a): the title directory lives
+                    under its own door (view 'titles', "Title
+                    Companies" in the sidebar) — it is no longer
+                    duplicated here. */}
+                <p style={{ fontSize: 13.5, color: '#94a3b8' }}>
+                  Looking for the title company directory? It lives under <strong style={{ color: '#e2e8f0' }}>Title Companies</strong> in the sidebar.
+                </p>
                 <Counties userId={userId} />
                 <AuctionDirectory />
                 <ListPlaybooks />
               </>
             )}
-            {view === 'admin' && (
+            {view === 'admin' && userEmail === OWNER_EMAIL && (
               <>
                 <AdminConsole userId={userId} userEmail={userEmail} />
                 <PlatformHealth userEmail={userEmail} />

@@ -25,15 +25,29 @@ function download(name: string, csv: string) {
 export default function TaxExport({ userId }: { userId: string }) {
   const [data, setData] = useState<TaxData | null>(null);
   const [year, setYear] = useState(new Date().getFullYear());
+  // Slice 163 (G-DATA-5): a failed load is an error state — the
+  // export never presents a partial year as a complete one.
+  const [loadError, setLoadError] = useState(false);
 
   useEffect(() => {
     let live = true;
-    loadTaxData(userId).then((d) => { if (live) setData(d); }).catch(() => { if (live) setData({ deals: [], disbursements: [] }); });
+    loadTaxData(userId).then((d) => { if (live) { setData(d); setLoadError(false); } }).catch(() => { if (live) setLoadError(true); });
     return () => { live = false; };
   }, [userId]);
 
   const years = useMemo(() => (data ? taxYears(data, new Date().getFullYear()) : [year]), [data, year]);
   const summary = useMemo(() => (data ? yearSummary(data, year) : null), [data, year]);
+
+  if (loadError) {
+    return (
+      <section style={{ background: '#1e293b', padding: 20, borderRadius: 12, marginTop: 24 }}>
+        <h2>🧾 Tax-season export</h2>
+        <p style={{ fontSize: 13.5, color: '#fca5a5', margin: 0 }}>
+          Your tax data could not load — refresh to try again. No export is offered from a partial load.
+        </p>
+      </section>
+    );
+  }
 
   if (!data || !summary) return null;
 

@@ -84,6 +84,9 @@ export default function DealAnalyzer({ userId }: { userId?: string | null }) {
         price only; buyer B-C view shows the full breakdown. Contracts
         require attorney review before use.
       </p>
+      <p style={{ fontSize: 13, color: '#fbbf24' }}>
+        Example numbers are filled in so you can see the math — replace every figure with your own deal&apos;s numbers. Nothing here is saved.
+      </p>
       {fromLookup && (
         <p style={{ fontSize: 12.5, color: '#6ee7b7', margin: 0 }}>ARV and property type loaded from a property lookup — the ARV is the county roll&apos;s just value, not a market valuation. Edit freely.</p>
       )}
