@@ -27,6 +27,12 @@ import type { DecisionMaker, ProbateLead, ProbateOutreachStatus } from './probat
 export interface ProbateLeadRow extends ProbateLead {
   id: string;
   user_notes: string;
+  /** Slice 165 — the wholesaler's own follow-up date for this
+      case (probate_leads.follow_up_date, added by migration
+      20261216130000). Null until set; also null on a deployment
+      where that migration has not been applied yet, because the
+      select simply returns no such field. */
+  follow_up_date: string | null;
 }
 
 function rowToLead(r: Record<string, unknown>): ProbateLeadRow {
@@ -48,6 +54,7 @@ function rowToLead(r: Record<string, unknown>): ProbateLeadRow {
     property_address: typeof r.property_address === 'string' ? r.property_address : null,
     paslc_search_url: typeof r.paslc_search_url === 'string' ? r.paslc_search_url : null,
     outreach_status: (r.outreach_status as ProbateOutreachStatus) || 'New',
+    follow_up_date: typeof r.follow_up_date === 'string' ? r.follow_up_date : null,
     created_at: typeof r.created_at === 'string' ? r.created_at : undefined,
     updated_at: typeof r.updated_at === 'string' ? r.updated_at : undefined,
   };
@@ -113,6 +120,21 @@ export async function updateProbateOutreachStatus(
   outreachStatus: ProbateOutreachStatus,
 ): Promise<void> {
   await mustApply(userId, leadId, { outreach_status: outreachStatus }, 'the outreach status');
+}
+
+// Slice 165 — set (or clear, with null) the wholesaler's own
+// follow-up date for one case. Goes through the same owner-fenced
+// mustApply as every other probate write (.eq('id') + .eq('user_id')
+// + verified-applied). The column arrives with migration
+// 20261216130000; on a deployment where it has not been applied yet
+// the database rejects the write and mustApply throws — the Case
+// File shows that error plainly instead of pretending it saved.
+export async function updateProbateFollowUpDate(
+  userId: string,
+  leadId: string,
+  followUpDate: string | null,
+): Promise<void> {
+  await mustApply(userId, leadId, { follow_up_date: followUpDate }, 'the follow-up date');
 }
 
 // Save contact details for one decision-maker (manual entry, or a
@@ -198,6 +220,40 @@ export async function logProbateActivity(
 export interface ProbateLastContact {
   activity_type: ProbateActivityType;
   created_at: string;
+}
+
+export interface ProbateActivityEntry {
+  id: string;
+  activity_type: ProbateActivityType;
+  note: string;
+  created_at: string;
+}
+
+// Slice 165 — the FULL activity history for ONE lead, newest
+// first, for the Probate Case File's Activity section. Same table
+// and same owner fence as logProbateActivity /
+// fetchProbateLastContacts (probate_lead_activity, .eq('user_id')
+// + .eq('lead_id')). Read-only; returns [] when nothing has been
+// logged — the Case File shows its honest empty state, and no
+// history row is ever invented here.
+export async function fetchProbateActivity(
+  userId: string,
+  leadId: string,
+): Promise<ProbateActivityEntry[]> {
+  if (!supabaseConfigured || !supabase) return [];
+  const { data, error } = await supabase
+    .from('probate_lead_activity')
+    .select('id, activity_type, note, created_at')
+    .eq('user_id', userId)
+    .eq('lead_id', leadId)
+    .order('created_at', { ascending: false });
+  if (error) throw error;
+  return ((data || []) as Record<string, unknown>[]).map((r) => ({
+    id: String(r.id || ''),
+    activity_type: (r.activity_type as ProbateActivityType) || 'note',
+    note: typeof r.note === 'string' ? r.note : '',
+    created_at: typeof r.created_at === 'string' ? r.created_at : '',
+  }));
 }
 
 // Latest contact per lead (one row each) for the "Last contact"

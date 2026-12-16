@@ -48,6 +48,7 @@ import {
 import { readSpreadsheetRows, rowsToCsv, isSpreadsheetFile } from '../lib/spreadsheet';
 import { loadMyStorefront, type StorefrontProfile } from '../lib/storefront';
 import ProbateOutreachModal from './ProbateOutreachModal';
+import ProbateCaseFile from './ProbateCaseFile';
 import ProbateDirectMailPrintModal from './ProbateDirectMailPrintModal';
 import CountyPresetBar from './CountyPresetBar';
 import CountyPicker from './CountyPicker';
@@ -208,6 +209,11 @@ export default function ProbateLeads({ userId, onDraftContract }: { userId: stri
   const importCountyLabel = useAnyCounty ? `${anyCounty.county} County, ${anyCounty.state}` : selectedCounty.label;
   const lookupCityState = useAnyCounty ? `${anyCounty.county} County, ${anyCounty.state}` : selectedCounty.defaultCityState;
   const [googleTarget, setGoogleTarget] = useState<{ lead: ProbateLeadRow; dmIndex: number } | null>(null);
+  // Slice 165 — the Probate Case File drawer: one lead at a
+  // time, stored by id so the drawer always renders the freshest
+  // row from `leads` (status / contact saves land immediately).
+  const [caseFileLeadId, setCaseFileLeadId] = useState<string | null>(null);
+  const caseFileLead = caseFileLeadId ? leads.find((l) => l.id === caseFileLeadId) || null : null;
 
   async function loadLinked() {
     if (!supabase) {
@@ -468,6 +474,15 @@ export default function ProbateLeads({ userId, onDraftContract }: { userId: stri
     }
   }
 
+  // Slice 165 — the Case File's status select uses the same
+  // owner-scoped write as the desk's select, but lets the error
+  // reach the drawer (changeOutreach above reports to the desk
+  // banner instead; both end at updateProbateOutreachStatus).
+  async function changeOutreachFromCaseFile(lead: ProbateLeadRow, status: ProbateOutreachStatus) {
+    await updateProbateOutreachStatus(userId, lead.id, status);
+    setLeads((prev) => prev.map((l) => (l.id === lead.id ? { ...l, outreach_status: status } : l)));
+  }
+
   function markContactedInRow(leadId: string) {
     setLeads((prev) => prev.map((l) => (l.id === leadId ? { ...l, outreach_status: 'Contacted' as ProbateOutreachStatus } : l)));
     // The modal just wrote a contact-history row; refresh the
@@ -700,6 +715,13 @@ export default function ProbateLeads({ userId, onDraftContract }: { userId: stri
                             : 'No submission yet'}
                         </div>
                       )}
+                      <button
+                        type="button"
+                        onClick={() => setCaseFileLeadId(lead.id)}
+                        style={{ fontSize: 12, padding: '5px 10px', borderRadius: 6, border: '1px solid #0f172a', background: '#0f172a', color: '#fff', cursor: 'pointer', marginTop: 6, display: 'block' }}
+                      >
+                        📁 Case File
+                      </button>
                       {onDraftContract && (
                         <button
                           type="button"
@@ -887,6 +909,11 @@ export default function ProbateLeads({ userId, onDraftContract }: { userId: stri
                           Last contact: {new Date(lastContactByLead[lead.id].created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })} via {lastContactByLead[lead.id].activity_type}
                         </div>
                       )}
+                      {lead.follow_up_date && (
+                        <div style={{ display: 'inline-block', fontSize: 12, fontWeight: 600, background: '#fef3c7', color: '#92400e', border: '1px solid #f59e0b', borderRadius: 999, padding: '2px 8px', marginTop: 6 }}>
+                          Follow up: {lead.follow_up_date}
+                        </div>
+                      )}
                     </td>
                   </tr>
                 );
@@ -894,6 +921,31 @@ export default function ProbateLeads({ userId, onDraftContract }: { userId: stri
             </tbody>
           </table>
         </div>
+      )}
+
+      {caseFileLead && (
+        <ProbateCaseFile
+          lead={caseFileLead}
+          userId={userId}
+          onClose={() => setCaseFileLeadId(null)}
+          onStatusChange={changeOutreachFromCaseFile}
+          onFollowUpSaved={(leadId, date) =>
+            setLeads((prev) => prev.map((l) => (l.id === leadId ? { ...l, follow_up_date: date } : l)))
+          }
+          onSkipTrace={(l, i) => handleSkipTrace(l, i)}
+          onGoogleLookup={(l, i) => setGoogleTarget({ lead: l, dmIndex: i })}
+          onDraftOutreach={(l, i) => setOutreachTarget({ lead: l, dmIndex: i })}
+          onPrintLetter={(l, i) => setPrintTarget({ lead: l, dmIndex: i })}
+          onDraftContract={onDraftContract ? (l) => onDraftContract({
+            sellerName: l.decision_makers[0]
+              ? `${formatPersonName(l.decision_makers[0].name)} (Estate of ${formatPersonName(l.decedent_name) || 'the decedent'})`
+              : formatPersonName(l.decedent_name),
+            propertyAddress: l.property_address || '',
+            county: l.county,
+            probateCaseNumber: l.case_number,
+            isProbate: true,
+          }) : undefined}
+        />
       )}
 
       {skipTraceNote && (
