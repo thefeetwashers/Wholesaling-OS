@@ -33,6 +33,12 @@ export const SHELL_VIEWS: ShellView[] = [
   // Slice 132 — display label only; the view key stays 'sellerpage'.
   { key: 'sellerpage', label: 'Property Owner Page & Intake', icon: '🎙️', group: 'Pipeline' },
   { key: 'contracts', label: 'Contracts & Closing', icon: '📝', group: 'Pipeline' },
+  // Slice 172 — the Offers Inbox: every offer on the signed-in
+  // wholesaler's own published deals in one list, with the
+  // waiting-on-you count as a badge on this item (app/page.tsx
+  // loads it from the same loader the inbox renders). The
+  // homepage promise names this surface ("their offers inbox").
+  { key: 'offersinbox', label: 'Offers Inbox', icon: '📥', group: 'Pipeline' },
   // Slice 129 — the JV Split calculator lives in Pipeline, next to
   // the contracts it feeds (it prints the existing JV agreement).
   { key: 'jvcalc', label: 'JV Split', icon: '🧮', group: 'Pipeline' },
@@ -56,11 +62,18 @@ export default function Sidebar({
   onView,
   showAdmin,
   onReportProblem,
+  offersWaiting,
 }: {
   view: string;
   onView: (key: string) => void;
   showAdmin: boolean;
   onReportProblem?: () => void;
+  // Slice 172 — offers on the signed-in user's own deals that
+  // are waiting for their decision, counted by app/page.tsx
+  // from the same loader the Offers Inbox renders. null = not
+  // counted (not signed in, or the count failed) — the badge
+  // renders only for a real count above zero, never a guess.
+  offersWaiting?: number | null;
 }) {
   const [marketOpen, setMarketOpen] = useState(false);
   // Slice 163 (G-NAV-2c): Deal Flow and First Deal Path are
@@ -81,6 +94,22 @@ export default function Sidebar({
     >
       <span className="ws-side-ico">{v.icon}</span>
       {v.label}
+      {v.key === 'offersinbox' && offersWaiting != null && offersWaiting > 0 && (
+        <span
+          aria-label={`${offersWaiting} offers waiting on you`}
+          style={{
+            marginLeft: 8,
+            background: '#dc2626',
+            color: '#fff',
+            borderRadius: 999,
+            padding: '1px 8px',
+            fontSize: 12,
+            fontWeight: 700,
+          }}
+        >
+          {offersWaiting}
+        </span>
+      )}
     </button>
   );
   return (

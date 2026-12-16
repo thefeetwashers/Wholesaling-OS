@@ -84,7 +84,8 @@ import ListingParser from '../components/ListingParser';
 import Sidebar from '../components/Sidebar';
 import { fetchMarketplaceCounts } from '../lib/marketplace-stats';
 import { fetchMyPublishedDealById } from '../lib/published-deals';
-import { CONTRACT_PREFILL_HANDOFF_KEY } from '../lib/deal-offers';
+import { CONTRACT_PREFILL_HANDOFF_KEY, fetchMyDealOfferCounts } from '../lib/deal-offers';
+import OffersInbox from '../components/OffersInbox';
 import { getProfileAccess, hasAccess, type ProfileAccess } from '../lib/access';
 import { loadMyProfile } from '../lib/portals';
 
@@ -132,7 +133,7 @@ function MarketplaceLanding() {
     ? [
         { n: '1', title: 'Publish your buy box', body: 'Tell the marketplace what you buy: the markets, the property types, and the price range. Your buy box is how deals find you — and confirming it keeps it live.' },
         { n: '2', title: 'Find matching deals', body: 'Browse off-market deals and see the ones that match your buy box first. Every listing states plainly that it is an assignment of contract rights, not the property itself.' },
-        { n: '3', title: 'Connect when there is interest', body: 'Make an offer on a deal you like. The wholesaler sees it in their offers inbox and replies there — accept, counter, or decline.' },
+        { n: '3', title: 'Connect when there is interest', body: 'Make an offer on a deal you like. The wholesaler sees it in their offers inbox and decides there — accept, counter at a new price, or decline. You see the decision in your own offers list.' },
       ]
     : [
         { n: '1', title: 'Find matching buyers', body: 'See published buy boxes: the markets, property types, and price ranges buyers are actually looking for — criteria, not a cold list of names.' },
@@ -292,6 +293,32 @@ export default function Home() {
   const [leads, setLeads] = useState<Lead[]>([]);
   const [view, setView] = useState('dashboard');
   const [leadsNonce, setLeadsNonce] = useState(0);
+  // Slice 172 — the Offers Inbox waiting-on-you count for the
+  // sidebar badge, counted from the same loader the inbox
+  // renders (fetchMyDealOfferCounts → fetchOffersForMyDeals).
+  // null = not counted (signed out, or the count failed) — the
+  // badge renders only for a real count above zero, and the
+  // inbox itself shows "could not be counted" on a failure.
+  // Refreshed on sign-in and on every view change, so deciding
+  // an offer in the inbox and clicking away updates the badge.
+  const [offersWaiting, setOffersWaiting] = useState<number | null>(null);
+  useEffect(() => {
+    if (!userId) {
+      setOffersWaiting(null);
+      return;
+    }
+    let on = true;
+    fetchMyDealOfferCounts(userId)
+      .then((c) => {
+        if (on) setOffersWaiting(c.waitingOnYou);
+      })
+      .catch(() => {
+        if (on) setOffersWaiting(null);
+      });
+    return () => {
+      on = false;
+    };
+  }, [userId, view]);
   // Slice 128 — a Draft Contract button on a probate or inbound row
   // carries its prefill here and opens the Contracts view with the
   // generator filled in. Money in the prefill comes only from the
@@ -428,7 +455,7 @@ export default function Home() {
 
   return (
     <div>
-      <p className="ws-buildtag">WholesalingOS — Production Build, Slice 171</p>
+      <p className="ws-buildtag">WholesalingOS — Production Build, Slice 172</p>
       {/* Slice 132, Part 5 — landing nav. Join goes to /join; Sign in
           goes to #signin, exactly the way the app already reaches
           sign-in (the AuthPanel lives in the #signin block below,
@@ -513,7 +540,7 @@ export default function Home() {
         </>
       ) : userId ? (
         <div className="ws-shell">
-          <Sidebar view={view} onView={setView} showAdmin={userEmail === OWNER_EMAIL} onReportProblem={() => setReportOpen(true)} />
+          <Sidebar view={view} onView={setView} showAdmin={userEmail === OWNER_EMAIL} onReportProblem={() => setReportOpen(true)} offersWaiting={offersWaiting} />
           {reportOpen && userId && (
             <ReportProblemModal userId={userId} pageContext={view} onClose={() => setReportOpen(false)} />
           )}
@@ -682,6 +709,9 @@ export default function Home() {
                 <div id="escrow"><Escrow userId={userId} /></div>
                 <TitlePacket userId={userId} />
               </>
+            )}
+            {view === 'offersinbox' && userId && (
+              <div id="offersinbox"><OffersInbox userId={userId} /></div>
             )}
             {view === 'buyers' && (
               <div id="buyers"><Buyers userId={userId} userEmail={userEmail} /></div>

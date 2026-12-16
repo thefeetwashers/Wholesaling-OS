@@ -44,6 +44,10 @@ import { buyerTier, completionRatePct, compareBuyerTierSummaries, type BuyerTier
 import { boxLiveness } from '../lib/match';
 import ScoutPortal, { ScoutClaimBoard, MyClaimedLeads } from './ScoutPortal';
 import BuyerProofCard from './BuyerProofCard';
+// Slice 172 — the buyer's My Offers on published deals (deal_offers),
+// mounted under the buyer portal on this signed-in home. A separate
+// flow from lib/portals.ts OfferRow (listing offers) — not merged.
+import BuyerOffers from './BuyerOffers';
 import LenderDashboard from './LenderDashboard';
 import { loadMySchoolBadge } from '../lib/school';
 // Slice 136 — buy-box merge: the buyer portal and the demand
@@ -183,7 +187,7 @@ export default function PortalHome({ userId }: { userId: string | null }) {
             </div>
           )}
           {role === 'wholesaler' && <WholesalerDashboard userId={userId} />}
-          {role === 'buyer' && <><BuyerProofCard userId={userId} /><BuyerPortal userId={userId} /></>}
+          {role === 'buyer' && <><BuyerProofCard userId={userId} /><BuyerPortal userId={userId} /><BuyerOffers userId={userId} /></>}
           {role === 'seller' && <SellerPortal userId={userId} />}
           {role === 'title' && <TitlePortal userId={userId} />}
           {role === 'referrer' && <ScoutPortal userId={userId} role={role} />}

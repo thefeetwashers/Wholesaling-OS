@@ -98,6 +98,8 @@ import {
   fetchBuyerPublicNames,
   decideOffer,
   withdrawOffer,
+  counterOffer,
+  acceptCounterOffer,
   CONTRACT_PREFILL_HANDOFF_KEY,
   type DealOffer,
   type BuyerPublicName,
@@ -222,6 +224,12 @@ export default function DealDetailPage() {
   const [offerClose, setOfferClose] = useState('');
   const [offerErr, setOfferErr] = useState('');
   const [offerDone, setOfferDone] = useState('');
+  // Slice 172 — the owner's counter form on this page (the same
+  // counter the Offers Inbox sends). The price starts EMPTY
+  // every time the form opens — never carried in.
+  const [counterOpenId, setCounterOpenId] = useState('');
+  const [counterPrice, setCounterPrice] = useState('');
+  const [counterNote, setCounterNote] = useState('');
   const [msg, setMsg] = useState('');
   const [err, setErr] = useState('');
   // Slice 146 — owner edit + delete. Money inputs start EMPTY
@@ -501,7 +509,7 @@ export default function DealDetailPage() {
         closing_date: offerClose.trim() === '' ? null : offerClose.trim(),
       });
       setOffers((prev) => [...prev, row]);
-      setOfferDone('Offer sent to the deal owner. They can accept or decline it here.');
+      setOfferDone('Offer sent to the deal owner. They can accept, counter, or decline it in their offers inbox.');
       setOfferPrice('');
       setOfferEmd('');
       setOfferClose('');
@@ -529,8 +537,63 @@ export default function DealDetailPage() {
     }
   };
 
+  // Slice 172 — the deal owner counters a pending offer. The
+  // counter price comes only from the form the owner just typed
+  // (it opens empty); lib/deal-offers.ts counterOffer and the DB
+  // guard both refuse a missing or non-positive price.
+  const openCounter = (offer: DealOffer) => {
+    setCounterOpenId(offer.id || '');
+    setCounterPrice('');
+    setCounterNote('');
+    setMsg('');
+  };
+
+  const sendCounter = async (offer: DealOffer) => {
+    if (!offer.id) return;
+    setMsg('');
+    try {
+      const price = counterPrice.trim() === '' ? null : Number(counterPrice.replace(/[^0-9.]/g, ''));
+      await counterOffer(offer.id, price, counterNote);
+      setOffers((prev) =>
+        prev.map((o) =>
+          o.id === offer.id
+            ? { ...o, status: 'countered', counter_price: price, counter_note: counterNote.trim() || null }
+            : o
+        )
+      );
+      setCounterOpenId('');
+      setCounterPrice('');
+      setCounterNote('');
+      setMsg('Counter sent — the buyer can accept it or withdraw in their offers list.');
+    } catch (e) {
+      setMsg((e as Error)?.message || 'The counter could not be sent.');
+    }
+  };
+
+  // Slice 172 — the offering buyer accepts the owner's counter.
+  // acceptCounterOffer adopts the counter price as the offer
+  // price in the same write, so the local row mirrors that here.
+  const acceptCounter = async (offer: DealOffer) => {
+    if (!offer.id) return;
+    setMsg('');
+    try {
+      await acceptCounterOffer(offer.id);
+      setOffers((prev) =>
+        prev.map((o) =>
+          o.id === offer.id
+            ? { ...o, status: 'accepted', offer_price: o.counter_price ?? o.offer_price }
+            : o
+        )
+      );
+      setMsg('Counter accepted — the accepted price is the counter price.');
+    } catch (e) {
+      setMsg((e as Error)?.message || 'The counter could not be accepted.');
+    }
+  };
+
   // Slice 133 — the offering buyer withdraws their own pending
-  // offer. Only the buyer sees this button.
+  // offer. Only the buyer sees this button. Slice 172: the same
+  // button withdraws a countered offer (declining the counter).
   const withdraw = async (offer: DealOffer) => {
     if (!offer.id) return;
     setMsg('');
@@ -1508,14 +1571,52 @@ export default function DealDetailPage() {
                         {o.created_at ? ` · ${new Date(o.created_at).toLocaleDateString()}` : ''}
                         {' · '}Status: {o.status || 'pending'}
                       </span>
-                      {o.status === 'pending' && (
+                      {o.status === 'pending' && counterOpenId !== o.id && (
                         <span style={{ display: 'block', marginTop: 6 }}>
                           <button onClick={() => decide(o, 'accepted')} style={{ padding: '8px 14px', borderRadius: 8, border: 'none', background: '#0f766e', color: '#fff', fontWeight: 700, cursor: 'pointer' }}>
                             Accept offer
                           </button>{' '}
+                          <button onClick={() => openCounter(o)} style={{ padding: '8px 14px', borderRadius: 8, border: '1px solid #cbd5e1', background: '#fff', color: '#0f172a', cursor: 'pointer' }}>
+                            Counter
+                          </button>{' '}
                           <button onClick={() => decide(o, 'declined')} style={{ padding: '8px 14px', borderRadius: 8, border: '1px solid #cbd5e1', background: '#fff', color: '#0f172a', cursor: 'pointer' }}>
                             Decline
                           </button>
+                        </span>
+                      )}
+                      {o.status === 'pending' && counterOpenId === o.id && (
+                        <span style={{ display: 'block', marginTop: 6, background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 8, padding: 12 }}>
+                          <label style={{ display: 'block', fontSize: 13, marginBottom: 8 }}>
+                            Your counter price ($) *
+                            <input
+                              value={counterPrice}
+                              onChange={(e) => setCounterPrice(e.target.value)}
+                              placeholder=""
+                              inputMode="decimal"
+                              style={{ display: 'block', width: '100%', marginTop: 3, padding: 8, border: '1px solid #cbd5e1', borderRadius: 6, fontSize: 14, boxSizing: 'border-box' }}
+                            />
+                          </label>
+                          <label style={{ display: 'block', fontSize: 13, marginBottom: 8 }}>
+                            Note to the buyer — optional
+                            <input
+                              value={counterNote}
+                              onChange={(e) => setCounterNote(e.target.value)}
+                              placeholder=""
+                              style={{ display: 'block', width: '100%', marginTop: 3, padding: 8, border: '1px solid #cbd5e1', borderRadius: 6, fontSize: 14, boxSizing: 'border-box' }}
+                            />
+                          </label>
+                          <button onClick={() => sendCounter(o)} disabled={counterPrice.trim() === ''} style={{ padding: '8px 14px', borderRadius: 8, border: 'none', background: '#0f766e', color: '#fff', fontWeight: 700, cursor: counterPrice.trim() === '' ? 'not-allowed' : 'pointer', opacity: counterPrice.trim() === '' ? 0.5 : 1 }}>
+                            Send counter
+                          </button>{' '}
+                          <button onClick={() => setCounterOpenId('')} style={{ padding: '8px 14px', borderRadius: 8, border: '1px solid #cbd5e1', background: '#fff', color: '#0f172a', cursor: 'pointer' }}>
+                            Cancel
+                          </button>
+                        </span>
+                      )}
+                      {o.status === 'countered' && (
+                        <span style={{ display: 'block', marginTop: 6, fontSize: 13, color: '#475569' }}>
+                          You countered at <strong>{money(o.counter_price)}</strong>
+                          {o.counter_note ? ` — “${o.counter_note}”` : ''} · Waiting on the buyer.
                         </span>
                       )}
                       {o.status === 'accepted' && (
@@ -1605,6 +1706,20 @@ export default function DealDetailPage() {
                             Withdraw
                           </button>
                         </>
+                      )}
+                      {o.status === 'countered' && (
+                        <span style={{ display: 'block', marginTop: 4, fontSize: 13 }}>
+                          The owner countered at <strong>{money(o.counter_price)}</strong>
+                          {o.counter_note ? ` — “${o.counter_note}”` : ''}
+                          <span style={{ display: 'block', marginTop: 6 }}>
+                            <button onClick={() => acceptCounter(o)} style={{ padding: '6px 10px', borderRadius: 6, border: 'none', background: '#0f766e', color: '#fff', fontWeight: 700, cursor: 'pointer', fontSize: 12 }}>
+                              Accept counter at {money(o.counter_price)}
+                            </button>{' '}
+                            <button onClick={() => withdraw(o)} style={{ padding: '6px 10px', borderRadius: 6, border: '1px solid #cbd5e1', background: '#fff', color: '#0f172a', cursor: 'pointer', fontSize: 12 }}>
+                              Withdraw
+                            </button>
+                          </span>
+                        </span>
                       )}
                     </li>
                   ))}
