@@ -1,8 +1,10 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { loadLeads, type Lead } from '../lib/leads';
 import { leadAddress, stopUrl, routeUrl } from '../lib/route';
+import { loadOutreachIdentity, type OutreachIdentity } from '../lib/outreach-identity';
+import { LeadRouteRow } from './LeadCard';
 
 // Slice 86 — the Route Board (Field view, under Field Capture).
 // Turn today's open leads into a driving route: tick the stops,
@@ -11,16 +13,29 @@ import { leadAddress, stopUrl, routeUrl } from '../lib/route';
 // no key, and the platform never tracks the trip. A stop you have
 // not worked yet keeps its place in your pipeline; the board is
 // a plan, not a status change.
+//
+// Slice 160 — the rows are rich now (components/LeadCard.tsx
+// LeadRouteRow): the same address, owner name, tap-to-call
+// phone, email, badge, next step, and Text / Email compose
+// actions as the Pipeline Board cards, so a lead can be worked
+// from the curb, not just driven to. Compose uses the outreach
+// identity saved on the Pipeline Board. A lead with NO property
+// address cannot be ticked — there is nothing to drive to —
+// and its row says why.
 
 export default function RouteBoard({ userId }: { userId: string }) {
   const [leads, setLeads] = useState<Lead[] | null>(null);
+  const [identity, setIdentity] = useState<OutreachIdentity | null>(null);
   const [picked, setPicked] = useState<string[]>([]);
+
+  const todayISO = useMemo(() => new Date().toISOString().slice(0, 10), []);
 
   useEffect(() => {
     let live = true;
     loadLeads(userId)
       .then((rows) => { if (live) setLeads(rows.filter((l) => l.status !== 'closed' && l.status !== 'dead')); })
       .catch(() => { if (live) setLeads([]); });
+    loadOutreachIdentity(userId).then((id) => { if (live) setIdentity(id); }).catch(() => {});
     return () => { live = false; };
   }, [userId]);
 
@@ -47,23 +62,24 @@ export default function RouteBoard({ userId }: { userId: string }) {
       <h2>🗺️ Route board — plan the drive</h2>
       <p style={{ fontSize: 13.5, color: '#94a3b8' }}>
         Tick the open leads you want to drive today, put them in the order that makes sense from behind
-        the wheel, then open the run in Google Maps. The links are plain Maps links built from your own
-        addresses — no map account, no tracking; the platform never sees your trip.
+        the wheel, then open the run in Google Maps. Each row shows the owner, phone, and email when you
+        have them — call or text from the curb with the same buttons as the Pipeline Board. The links are
+        plain Maps links built from your own addresses — no map account, no tracking; the platform never
+        sees your trip.
       </p>
       {leads.length === 0 ? (
         <p style={{ fontSize: 13.5 }}>No open leads to route yet. Capture one above or add one in Leads and it shows up here.</p>
       ) : (
-        <ul style={{ listStyle: 'none', padding: 0, display: 'grid', gap: 6 }}>
+        <ul style={{ listStyle: 'none', padding: 0, display: 'grid', gap: 8 }}>
           {leads.map((l) => (
-            <li key={l.id || l.property_address} style={{ fontSize: 14.5 }}>
-              <label style={{ display: 'flex', gap: 8, alignItems: 'baseline', cursor: 'pointer' }}>
-                <input type="checkbox" checked={!!l.id && picked.includes(l.id)} onChange={() => l.id && toggle(l.id)} />
-                <span>
-                  <strong>{l.property_address}</strong>
-                  {l.city ? ` — ${l.city}, ${l.state || ''}` : ''} · via {l.list_source || 'Not recorded'}
-                </span>
-              </label>
-            </li>
+            <LeadRouteRow
+              key={l.id || l.property_address}
+              lead={l}
+              identity={identity}
+              todayISO={todayISO}
+              checked={!!l.id && picked.includes(l.id)}
+              onToggle={(lead) => lead.id && toggle(lead.id)}
+            />
           ))}
         </ul>
       )}

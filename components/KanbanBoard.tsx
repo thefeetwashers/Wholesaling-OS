@@ -1,8 +1,12 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { loadLeads, updateLeadFields, LEAD_STATUSES, type Lead, type LeadStatus } from '../lib/leads';
-import { ageLabel } from '../lib/match';
+import { LEAD_STATUS_LABELS, LEAD_TABS, leadCategories } from '../lib/lead-board';
+import { loadOutreachIdentity, type OutreachIdentity } from '../lib/outreach-identity';
+import LeadCard from './LeadCard';
+import OutreachIdentityCard from './OutreachIdentityCard';
+import GoogleSkipTraceModal from './GoogleSkipTraceModal';
 
 // Slice 78 — kanban pipeline board. The columns are the platform's
 // real lead statuses, in pipeline order; a card is the wholesaler's
@@ -11,26 +15,41 @@ import { ageLabel } from '../lib/match';
 // owner-fenced update the lead editor uses, then the board reloads
 // from the database. Nothing here is a second copy of the data:
 // the board is a view of the leads table, not a store beside it.
-
-const LABEL: Record<LeadStatus, string> = {
-  new: 'New',
-  contacted: 'Contacted',
-  qualified: 'Qualified',
-  under_contract: 'Under Contract',
-  assigned: 'Assigned',
-  closed: 'Closed',
-  dead: 'Dead',
-};
+//
+// Slice 160 — the board rebuilt for a beginner. Cards are rich
+// now (components/LeadCard.tsx): address, owner name, tap-to-call
+// phone, email, distress / probate badge, county, probate case
+// number, the day the lead arrived, and a plain "Next step:" line
+// from lib/lead-board.ts. Tabs across the top filter by the lead
+// types the data actually carries (lib/lead-board.ts LEAD_TABS —
+// every distress tag in the taxonomy, probate, seller-page and
+// field-capture lanes; there is NO Evictions tab because no
+// eviction field exists anywhere in the lead record). The
+// outreach identity card at the top saves the company name /
+// name / phone / email the cards' Text and Email compose links
+// write into the first message. Skip-trace opens the same
+// Google Lookup modal Leads uses, saving onto owner_phone /
+// owner_email exactly as Leads saves it.
 
 export default function KanbanBoard({ userId }: { userId: string }) {
   const [leads, setLeads] = useState<Lead[] | null>(null);
+  const [identity, setIdentity] = useState<OutreachIdentity | null>(null);
+  const [tab, setTab] = useState('all');
   const [dragId, setDragId] = useState<string | null>(null);
+  const [skipTarget, setSkipTarget] = useState<Lead | null>(null);
   const [error, setError] = useState('');
+
+  const todayISO = useMemo(() => new Date().toISOString().slice(0, 10), []);
 
   const refresh = () => {
     loadLeads(userId).then((rows) => setLeads(rows || [])).catch(() => setLeads([]));
   };
   useEffect(refresh, [userId]);
+  useEffect(() => {
+    let live = true;
+    loadOutreachIdentity(userId).then((id) => { if (live) setIdentity(id); }).catch(() => {});
+    return () => { live = false; };
+  }, [userId]);
 
   const move = async (lead: Lead, status: LeadStatus) => {
     if (!lead.id || lead.status === status) return;
@@ -45,9 +64,17 @@ export default function KanbanBoard({ userId }: { userId: string }) {
 
   if (!leads) return <p style={{ fontSize: 14, color: '#94a3b8' }}>Loading your pipeline…</p>;
 
+  const counts = new Map<string, number>();
+  counts.set('all', leads.length);
+  for (const l of leads) {
+    for (const c of leadCategories(l)) counts.set(c, (counts.get(c) || 0) + 1);
+  }
+  const visible = tab === 'all' ? leads : leads.filter((l) => leadCategories(l).includes(tab));
+  const activeTabLabel = LEAD_TABS.find((t) => t.key === tab)?.label || 'All leads';
+
   const colStyle: React.CSSProperties = {
     background: '#0f172a', border: '1px solid #334155', borderRadius: 10, padding: 10,
-    minWidth: 210, flex: '1 1 210px',
+    minWidth: 250, flex: '1 1 250px',
   };
   const cardStyle: React.CSSProperties = {
     background: '#1e293b', border: '1px solid #475569', borderRadius: 8, padding: 10, marginTop: 8,
@@ -56,23 +83,42 @@ export default function KanbanBoard({ userId }: { userId: string }) {
     background: '#334155', color: '#e2e8f0', border: 'none', borderRadius: 6,
     padding: '2px 8px', cursor: 'pointer', fontSize: 12.5,
   };
+  const tabBtn = (active: boolean): React.CSSProperties => ({
+    fontSize: 13, fontWeight: active ? 700 : 500, cursor: 'pointer',
+    background: active ? '#065f46' : '#1e293b', color: active ? '#fff' : '#cbd5e1',
+    border: '1px solid #334155', borderRadius: 999, padding: '6px 12px',
+  });
 
   return (
     <section>
       <h2>📋 Pipeline Board</h2>
-      <p style={{ fontSize: 13, color: '#94a3b8' }}>
-        Your leads by stage. Drag a card to a new column, or use its arrow buttons — either way the new stage
-        saves to the same lead record your Leads list edits. Dead is a real stage, not a delete: dead leads
-        stay counted and can be revived by moving them back.
+      <p style={{ fontSize: 13.5, color: '#cbd5e1', maxWidth: 760 }}>
+        <strong>How this board works:</strong> every lead you own sits in a column by stage — New, Contacted,
+        Qualified, Under Contract, Assigned, Closed, Dead. Each card shows the owner&apos;s name, phone, and
+        email when you have them, and a plain <strong>Next step</strong> line telling you what to do with that
+        lead. Tap Call, Text, or Email on a card to reach out from your own phone — the message is already
+        written with your company name. Drag a card, or use its arrow buttons, when a lead moves to the next
+        stage — the new stage saves to the same lead record your Leads list edits.
       </p>
+
+      <OutreachIdentityCard userId={userId} onSaved={setIdentity} />
+
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', margin: '4px 0 14px' }} role="tablist" aria-label="Lead types">
+        {LEAD_TABS.map((t) => (
+          <button key={t.key} type="button" role="tab" aria-selected={tab === t.key} style={tabBtn(tab === t.key)} onClick={() => setTab(t.key)}>
+            {t.label} · {counts.get(t.key) || 0}
+          </button>
+        ))}
+      </div>
+
       {error && <p style={{ fontSize: 13.5, color: '#fca5a5' }}>{error}</p>}
       <div style={{ display: 'flex', gap: 10, overflowX: 'auto', alignItems: 'flex-start', paddingBottom: 8 }}>
         {LEAD_STATUSES.map((status, idx) => {
-          const cards = leads.filter((l) => l.status === status);
+          const cards = visible.filter((l) => l.status === status);
           return (
             <div
               key={status}
-              style={{ ...colStyle, opacity: status === 'dead' ? 0.75 : 1 }}
+              style={{ ...colStyle, opacity: status === 'dead' ? 0.8 : 1 }}
               onDragOver={(e) => e.preventDefault()}
               onDrop={(e) => {
                 e.preventDefault();
@@ -81,8 +127,12 @@ export default function KanbanBoard({ userId }: { userId: string }) {
                 setDragId(null);
               }}
             >
-              <strong style={{ fontSize: 13.5 }}>{LABEL[status]} · {cards.length}</strong>
-              {cards.length === 0 && <p style={{ fontSize: 12.5, color: '#cbd5e1', marginTop: 8 }}>No leads here.</p>}
+              <strong style={{ fontSize: 13.5 }}>{LEAD_STATUS_LABELS[status]} · {cards.length}</strong>
+              {cards.length === 0 && (
+                <p style={{ fontSize: 12.5, color: '#cbd5e1', marginTop: 8 }}>
+                  {tab === 'all' ? 'No leads here.' : `No ${activeTabLabel} leads here.`}
+                </p>
+              )}
               {cards.map((lead) => (
                 <div
                   key={lead.id}
@@ -91,32 +141,55 @@ export default function KanbanBoard({ userId }: { userId: string }) {
                   onDragStart={() => setDragId(lead.id || null)}
                   onDragEnd={() => setDragId(null)}
                 >
-                  <div style={{ fontSize: 13.5, fontWeight: 600 }}>{lead.property_address}</div>
-                  <div style={{ fontSize: 12, color: '#94a3b8' }}>
-                    {[lead.city, lead.state].filter(Boolean).join(', ')}
-                    {lead.list_source ? ` · via ${lead.list_source}` : ''}
-                    {lead.created_at ? ` · ${ageLabel(lead.created_at)}` : ''}
-                  </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 6 }}>
-                    <button
-                      type="button"
-                      style={{ ...moveBtn, visibility: idx === 0 ? 'hidden' : 'visible' }}
-                      onClick={() => void move(lead, LEAD_STATUSES[idx - 1])}
-                      aria-label={`Move ${lead.property_address} back to ${LABEL[LEAD_STATUSES[idx - 1]]}`}
-                    >← {LABEL[LEAD_STATUSES[idx - 1]]}</button>
-                    <button
-                      type="button"
-                      style={{ ...moveBtn, visibility: idx === LEAD_STATUSES.length - 1 ? 'hidden' : 'visible' }}
-                      onClick={() => void move(lead, LEAD_STATUSES[idx + 1])}
-                      aria-label={`Move ${lead.property_address} forward to ${LABEL[LEAD_STATUSES[idx + 1]]}`}
-                    >{LABEL[LEAD_STATUSES[idx + 1]]} →</button>
-                  </div>
+                  <LeadCard
+                    lead={lead}
+                    identity={identity}
+                    todayISO={todayISO}
+                    onSkipTrace={setSkipTarget}
+                    footer={
+                      <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 8 }}>
+                        <button
+                          type="button"
+                          style={{ ...moveBtn, visibility: idx === 0 ? 'hidden' : 'visible' }}
+                          onClick={() => void move(lead, LEAD_STATUSES[idx - 1])}
+                          aria-label={`Move ${lead.property_address} back to ${LEAD_STATUS_LABELS[LEAD_STATUSES[idx - 1]]}`}
+                        >← {LEAD_STATUS_LABELS[LEAD_STATUSES[idx - 1]]}</button>
+                        <button
+                          type="button"
+                          style={{ ...moveBtn, visibility: idx === LEAD_STATUSES.length - 1 ? 'hidden' : 'visible' }}
+                          onClick={() => void move(lead, LEAD_STATUSES[idx + 1])}
+                          aria-label={`Move ${lead.property_address} forward to ${LEAD_STATUS_LABELS[LEAD_STATUSES[idx + 1]]}`}
+                        >{LEAD_STATUS_LABELS[LEAD_STATUSES[idx + 1]]} →</button>
+                      </div>
+                    }
+                  />
                 </div>
               ))}
             </div>
           );
         })}
       </div>
+
+      {skipTarget && (
+        <GoogleSkipTraceModal
+          target={{ kind: 'lead', leadId: skipTarget.id || '' }}
+          ownerName={skipTarget.owner_name || ''}
+          propertyAddress={skipTarget.property_address || ''}
+          cityState={skipTarget.county || ''}
+          currentPhone={skipTarget.owner_phone || null}
+          currentEmail={skipTarget.owner_email || null}
+          onSave={async (phone, email) => {
+            await updateLeadFields(userId, skipTarget.id || '', { owner_phone: phone, owner_email: email });
+            setLeads((prev) =>
+              (prev || []).map((x) =>
+                x.id === skipTarget.id ? { ...x, owner_phone: phone, owner_email: email } : x,
+              ),
+            );
+            setSkipTarget((prev) => (prev ? { ...prev, owner_phone: phone, owner_email: email } : prev));
+          }}
+          onClose={() => setSkipTarget(null)}
+        />
+      )}
     </section>
   );
 }
