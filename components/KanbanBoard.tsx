@@ -36,7 +36,7 @@ import GoogleSkipTraceModal from './GoogleSkipTraceModal';
 // same updateLeadFields (see LeadCard), and the explainer
 // links to the First Deal Path on the dashboard.
 
-export default function KanbanBoard({ userId, onOpenPath }: { userId: string; onOpenPath?: () => void }) {
+export default function KanbanBoard({ userId, onOpenPath, onOpenCounties }: { userId: string; onOpenPath?: () => void; onOpenCounties?: () => void }) {
   const [leads, setLeads] = useState<Lead[] | null>(null);
   const [identity, setIdentity] = useState<OutreachIdentity | null>(null);
   const [tab, setTab] = useState('all');
@@ -192,6 +192,7 @@ export default function KanbanBoard({ userId, onOpenPath }: { userId: string; on
                     onSkipTrace={setSkipTarget}
                     userId={userId}
                     onLeadUpdated={onLeadUpdated}
+                    onOpenCounties={onOpenCounties}
                     footer={
                       <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 8 }}>
                         <button

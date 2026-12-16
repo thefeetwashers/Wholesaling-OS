@@ -33,6 +33,16 @@ export interface ProbateLeadRow extends ProbateLead {
       where that migration has not been applied yet, because the
       select simply returns no such field. */
   follow_up_date: string | null;
+  /** Slice 168 — the parcel / folio number the wholesaler found
+      on the county property appraiser for this case
+      (probate_leads.parcel_id, added by migration
+      20261216160000). probate_leads carried NO parcel column
+      before this slice — the pipeline board's public.leads has
+      had parcel_id since Slice 56, probate never did. Null
+      until found; also null on a deployment where that
+      migration has not been applied yet, because the select
+      simply returns no such field. */
+  parcel_id: string | null;
 }
 
 function rowToLead(r: Record<string, unknown>): ProbateLeadRow {
@@ -52,6 +62,7 @@ function rowToLead(r: Record<string, unknown>): ProbateLeadRow {
     notes_flags: typeof r.notes_flags === 'string' ? r.notes_flags : '',
     user_notes: typeof r.user_notes === 'string' ? r.user_notes : '',
     property_address: typeof r.property_address === 'string' ? r.property_address : null,
+    parcel_id: typeof r.parcel_id === 'string' ? r.parcel_id : null,
     paslc_search_url: typeof r.paslc_search_url === 'string' ? r.paslc_search_url : null,
     outreach_status: (r.outreach_status as ProbateOutreachStatus) || 'New',
     follow_up_date: typeof r.follow_up_date === 'string' ? r.follow_up_date : null,
@@ -104,6 +115,23 @@ export async function updateProbatePropertyAddress(
   propertyAddress: string,
 ): Promise<void> {
   await mustApply(userId, leadId, { property_address: propertyAddress.trim() || null }, 'the property address');
+}
+
+// Slice 168 — save the parcel / folio number the wholesaler
+// found on the county property appraiser (the Find the Property
+// save-back). Same owner fence as every other probate write
+// (mustApply: .eq('id') + .eq('user_id') + verified-applied).
+// The column arrives with migration 20261216160000; on a
+// deployment where it has not been applied yet the database
+// rejects the write and mustApply throws — the Case File and
+// the desk turn that into a plain "needs its Slice 168 database
+// update" message instead of pretending it saved.
+export async function updateProbateParcelId(
+  userId: string,
+  leadId: string,
+  parcelId: string,
+): Promise<void> {
+  await mustApply(userId, leadId, { parcel_id: parcelId.trim() || null }, 'the parcel number');
 }
 
 export async function updateProbateUserNotes(

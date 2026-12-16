@@ -38,6 +38,7 @@ import {
 import {
   fetchProbateLeads,
   fetchProbateLastContacts,
+  updateProbateParcelId,
   updateProbatePropertyAddress,
   updateProbateUserNotes,
   updateProbateOutreachStatus,
@@ -157,7 +158,7 @@ function DebouncedField(props: {
   );
 }
 
-export default function ProbateLeads({ userId, onDraftContract }: { userId: string; onDraftContract?: (prefill: ContractPrefill) => void }) {
+export default function ProbateLeads({ userId, onDraftContract, onNavigate }: { userId: string; onDraftContract?: (prefill: ContractPrefill) => void; onNavigate?: (view: string) => void }) {
   const [leads, setLeads] = useState<ProbateLeadRow[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
@@ -753,18 +754,26 @@ export default function ProbateLeads({ userId, onDraftContract }: { userId: stri
                       <div style={{ marginTop: 6, display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
                         {(() => {
                           // Appraiser link is county-derived: paslc.gov
-                          // is St. Lucie ONLY. Any other county shows
-                          // no link until the per-county appraiser
-                          // directory (follow-up slice) exists. There
-                          // is no county_links table in the repo yet,
-                          // so no lookup is attempted against one.
+                          // is St. Lucie ONLY — the seven verified
+                          // presets are the only appraiser links the
+                          // platform shows. Slice 168: a county with
+                          // no preset no longer dead-ends here — the
+                          // row routes to the Counties desk (Counties
+                          // & Title, the Records view: state directory
+                          // + county links) when the host wired
+                          // navigation in, and otherwise says where
+                          // to find it. No link is ever guessed.
                           const appraiserUrl = appraiserUrlForCounty(lead.county);
                           return appraiserUrl ? (
                             <a href={appraiserUrl} target="_blank" rel="noreferrer" style={{ fontSize: 12 }}>
                               Search Property Appraiser ↗
                             </a>
+                          ) : onNavigate ? (
+                            <button type="button" onClick={() => onNavigate('records')} style={{ fontSize: 12, background: 'none', border: 'none', color: '#93c5fd', cursor: 'pointer', padding: 0 }}>
+                              No appraiser link for this county yet — find it in Counties &amp; Title
+                            </button>
                           ) : (
-                            <span style={{ fontSize: 12, color: '#cbd5e1' }}>No appraiser link for this county yet.</span>
+                            <span style={{ fontSize: 12, color: '#cbd5e1' }}>No appraiser link for this county yet — find it in Counties &amp; Title (the Records desk).</span>
                           );
                         })()}
                         {lastName && (
@@ -779,6 +788,30 @@ export default function ProbateLeads({ userId, onDraftContract }: { userId: stri
                           placeholder="Property address (from the appraiser)…"
                           label={`Property address for ${lead.case_number}`}
                           onSave={(v) => updateProbatePropertyAddress(userId, lead.id, v)}
+                          onError={(m) => setBanner(m)}
+                        />
+                      </div>
+                      <div style={{ marginTop: 6 }}>
+                        <DebouncedField
+                          initial={lead.parcel_id || ''}
+                          placeholder="Parcel / folio number (from the appraiser)…"
+                          label={`Parcel number for ${lead.case_number}`}
+                          onSave={async (v) => {
+                            try {
+                              await updateProbateParcelId(userId, lead.id, v);
+                            } catch (e) {
+                              const m = e instanceof Error ? e.message : '';
+                              // Until migration 20261216160000 is
+                              // applied, probate_leads has no
+                              // parcel_id column — name the real
+                              // blocker instead of a bare DB error.
+                              throw new Error(
+                                /parcel_id/.test(m)
+                                  ? 'The parcel number could not be saved yet — it needs its Slice 168 database update applied first. Nothing was saved.'
+                                  : m || 'Could not save the parcel number.',
+                              );
+                            }
+                          }}
                           onError={(m) => setBanner(m)}
                         />
                       </div>
@@ -932,6 +965,10 @@ export default function ProbateLeads({ userId, onDraftContract }: { userId: stri
           onFollowUpSaved={(leadId, date) =>
             setLeads((prev) => prev.map((l) => (l.id === leadId ? { ...l, follow_up_date: date } : l)))
           }
+          onPropertySaved={(leadId, propertyAddress, parcelId) =>
+            setLeads((prev) => prev.map((l) => (l.id === leadId ? { ...l, property_address: propertyAddress, parcel_id: parcelId } : l)))
+          }
+          onOpenCounties={onNavigate ? () => { setCaseFileLeadId(null); onNavigate('records'); } : undefined}
           onSkipTrace={(l, i) => handleSkipTrace(l, i)}
           onGoogleLookup={(l, i) => setGoogleTarget({ lead: l, dmIndex: i })}
           onDraftOutreach={(l, i) => setOutreachTarget({ lead: l, dmIndex: i })}

@@ -6,6 +6,7 @@ import { updateLeadFields } from '../lib/leads';
 import { ageLabel } from '../lib/match';
 import type { OutreachIdentity } from '../lib/outreach-identity';
 import { EMPTY_IDENTITY } from '../lib/outreach-identity';
+import { LeadFindProperty } from './FindProperty';
 import {
   LEAD_STATUS_LABELS,
   composeOutreach,
@@ -40,6 +41,21 @@ import {
 // written from the saved outreach identity. The platform
 // sends nothing. A do-not-contact lead gets NO action links
 // at all, only the reason.
+//
+// Slice 168 — while the lead has NO property address, the
+// contact block opens with the Find the Property panel
+// (components/FindProperty.tsx LeadFindProperty): the parcel
+// variant ("Find the address from this parcel number", the
+// number ready to copy) when the record carries a parcel_id,
+// the owner-name variant when it carries only a name, the
+// appraiser link resolved from the SAME seven verified FL
+// presets everything else uses (lib/find-property.ts — no
+// new URLs), the Counties desk route when no preset matches,
+// and the save-back of the found address (+ parcel) through
+// updateLeadFields. The moment an address exists, the panel
+// is gone and the card is exactly as it was. The panel is a
+// research tool on the wholesaler's own record, not a contact
+// action, so do-not-contact gating is untouched by it.
 //
 // Slice 161 — every number on the record gets its own row:
 // the chosen skip-traced number first, then each phones[]
@@ -102,6 +118,7 @@ export function LeadContactBlock({
   onSkipTrace,
   userId,
   onLeadUpdated,
+  onOpenCounties,
 }: {
   lead: Lead;
   identity: OutreachIdentity | null;
@@ -109,6 +126,7 @@ export function LeadContactBlock({
   onSkipTrace?: (lead: Lead) => void;
   userId?: string;
   onLeadUpdated?: (lead: Lead) => void;
+  onOpenCounties?: () => void;
 }) {
   const idn = identity || EMPTY_IDENTITY;
   const phone = leadPhone(lead);
@@ -166,6 +184,9 @@ export function LeadContactBlock({
 
   return (
     <div>
+      {!(lead.property_address || '').trim() && (
+        <LeadFindProperty lead={lead} userId={userId} onLeadUpdated={onLeadUpdated} onOpenCounties={onOpenCounties} />
+      )}
       <div style={{ fontSize: 13.5, marginTop: 2 }}>
         👤 {lead.owner_name?.trim() ? <strong>{lead.owner_name}</strong> : <span style={{ color: '#94a3b8' }}>Owner name not recorded yet</span>}
       </div>
@@ -296,6 +317,7 @@ export default function LeadCard({
   footer,
   userId,
   onLeadUpdated,
+  onOpenCounties,
 }: {
   lead: Lead;
   identity: OutreachIdentity | null;
@@ -304,6 +326,7 @@ export default function LeadCard({
   footer?: ReactNode;
   userId?: string;
   onLeadUpdated?: (lead: Lead) => void;
+  onOpenCounties?: () => void;
 }) {
   const address = (lead.property_address || '').trim();
   const place = cityLine(lead);
@@ -325,7 +348,7 @@ export default function LeadCard({
       )}
       {arrived && <div style={{ fontSize: 12, color: '#94a3b8', marginTop: 2 }}>{arrived}</div>}
       <div style={{ marginTop: 6 }}>
-        <LeadContactBlock lead={lead} identity={identity} todayISO={todayISO} onSkipTrace={onSkipTrace} userId={userId} onLeadUpdated={onLeadUpdated} />
+        <LeadContactBlock lead={lead} identity={identity} todayISO={todayISO} onSkipTrace={onSkipTrace} userId={userId} onLeadUpdated={onLeadUpdated} onOpenCounties={onOpenCounties} />
       </div>
       {lead.list_source && (
         <div style={{ fontSize: 12, color: '#94a3b8', marginTop: 6 }}>via {lead.list_source}</div>
@@ -347,6 +370,7 @@ export function LeadRouteRow({
   onToggle,
   userId,
   onLeadUpdated,
+  onOpenCounties,
 }: {
   lead: Lead;
   identity: OutreachIdentity | null;
@@ -355,6 +379,7 @@ export function LeadRouteRow({
   onToggle?: (lead: Lead) => void;
   userId?: string;
   onLeadUpdated?: (lead: Lead) => void;
+  onOpenCounties?: () => void;
 }) {
   const address = (lead.property_address || '').trim();
   const place = cityLine(lead);
@@ -386,10 +411,10 @@ export function LeadRouteRow({
           {place && <div style={{ fontSize: 12.5, color: '#94a3b8' }}>{place}</div>}
           {!canRoute && (
             <p style={{ fontSize: 13, color: '#fbbf24', margin: '6px 0 0' }}>
-              No address — add the property address in Leads before this one can join a route.
+              No address yet — find it in the Find the Property panel below; once the address is saved, this one can join a route.
             </p>
           )}
-          <LeadContactBlock lead={lead} identity={identity} todayISO={todayISO} userId={userId} onLeadUpdated={onLeadUpdated} />
+          <LeadContactBlock lead={lead} identity={identity} todayISO={todayISO} userId={userId} onLeadUpdated={onLeadUpdated} onOpenCounties={onOpenCounties} />
           {lead.list_source && (
             <div style={{ fontSize: 12, color: '#94a3b8', marginTop: 6 }}>via {lead.list_source}</div>
           )}

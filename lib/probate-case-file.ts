@@ -27,6 +27,11 @@ import { smsHref, mailtoHref } from './lead-board';
 // property_address, outreach_status (the six
 // ProbateOutreachStatus values), user_notes, and — once
 // migration 20261216130000 is applied — follow_up_date.
+// Slice 168 adds parcel_id on the ROW type only
+// (lib/probate-leads-api.ts ProbateLeadRow, migration
+// 20261216160000) — probate_leads carried no parcel column
+// before this slice, and the importer's ProbateLead shape is
+// untouched.
 // probate_leads carries NO do_not_contact column and NO
 // per-person contact flag: the platform's do-not-contact state
 // for a probate lead is outreach_status 'Dead' (the status the
@@ -82,7 +87,28 @@ export function decisionMakerEmails(dm: DecisionMaker): string[] {
 // outreach_status value (verbatim values from
 // PROBATE_OUTREACH_STATUSES), plus the closed-case posture.
 // Deterministic: the same record always reads the same line.
-export function probateNextStep(lead: Pick<ProbateLead, 'outreach_status' | 'case_status'>): string {
+//
+// Slice 168 — ONE step outranks the status lines: while the
+// lead has NO property address, the next step is finding the
+// property. The probate court file gives names and a case
+// number, not the house; the county property appraiser is the
+// bridge (an owner-name search returns every parcel in that
+// name, with addresses). There is nothing to write a letter
+// about until the house is found, so the find-the-property
+// step takes precedence over the status line ONLY while the
+// address is missing — the moment an address is saved, the
+// status line below returns. The single exception is 'Dead':
+// a do-not-contact lead is left alone entirely, so its line
+// always wins (looking an address up is research, not contact,
+// but the platform's Dead wording says leave the lead alone,
+// and this line does not argue with it).
+export function probateNextStep(
+  lead: Pick<ProbateLead, 'outreach_status' | 'case_status' | 'property_address' | 'decedent_name'>,
+): string {
+  if (lead.outreach_status !== 'Dead' && !(lead.property_address || '').trim()) {
+    const name = lead.decedent_name ? formatPersonName(lead.decedent_name) : '';
+    return `Find the property: search the county appraiser for ${name || 'the decedent'} — the court file gives names, the appraiser connects them to the house.`;
+  }
   switch (lead.outreach_status) {
     case 'New':
       return 'Send the introduction letter to the personal representative.';

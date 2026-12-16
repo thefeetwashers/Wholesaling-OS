@@ -428,7 +428,7 @@ export default function Home() {
 
   return (
     <div>
-      <p className="ws-buildtag">WholesalingOS — Production Build, Slice 167</p>
+      <p className="ws-buildtag">WholesalingOS — Production Build, Slice 168</p>
       {/* Slice 132, Part 5 — landing nav. Join goes to /join; Sign in
           goes to #signin, exactly the way the app already reaches
           sign-in (the AuthPanel lives in the #signin block below,
@@ -657,13 +657,13 @@ export default function Home() {
               </>
             )}
             {view === 'probate' && (
-              <div id="probate"><ProbateLeads userId={userId} onDraftContract={openContractDraft} /></div>
+              <div id="probate"><ProbateLeads userId={userId} onDraftContract={openContractDraft} onNavigate={setView} /></div>
             )}
             {view === 'board' && (
-              <div id="board"><KanbanBoard userId={userId} onOpenPath={() => setView('dashboard')} /></div>
+              <div id="board"><KanbanBoard userId={userId} onOpenPath={() => setView('dashboard')} onOpenCounties={() => setView('records')} /></div>
             )}
             {view === 'field' && userId && (
-              <><div id="field"><FieldCapture userId={userId} /></div><RouteBoard userId={userId} /></>
+              <><div id="field"><FieldCapture userId={userId} /></div><RouteBoard userId={userId} onOpenCounties={() => setView('records')} /></>
             )}
             {view === 'comms' && (
               <>

@@ -23,7 +23,7 @@ import { LeadRouteRow } from './LeadCard';
 // address cannot be ticked — there is nothing to drive to —
 // and its row says why.
 
-export default function RouteBoard({ userId }: { userId: string }) {
+export default function RouteBoard({ userId, onOpenCounties }: { userId: string; onOpenCounties?: () => void }) {
   const [leads, setLeads] = useState<Lead[] | null>(null);
   const [identity, setIdentity] = useState<OutreachIdentity | null>(null);
   const [picked, setPicked] = useState<string[]>([]);
@@ -103,6 +103,7 @@ export default function RouteBoard({ userId }: { userId: string }) {
               onToggle={(lead) => lead.id && toggle(lead.id)}
               userId={userId}
               onLeadUpdated={onLeadUpdated}
+              onOpenCounties={onOpenCounties}
             />
           ))}
         </ul>

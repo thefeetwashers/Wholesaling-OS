@@ -35,6 +35,22 @@
 //     .eq('id', leadId).eq('user_id', userId) via mustApply or
 //     the verified insert). Nothing here writes to Supabase
 //     directly.
+//
+// Slice 168 — Find the Property (the appraiser bridge) joins
+// the Case section: while the property address is missing, the
+// status block's next-step line IS the find-the-property step
+// (lib/probate-case-file.ts probateNextStep — precedence lives
+// there, and the status line returns the moment an address is
+// saved), and the Case section renders components/FindProperty
+// .tsx ProbateFindProperty: the explainer, the "Search the
+// appraiser" action with the decedent's name ready to copy
+// (preset link when the county has one, the Counties desk
+// route when it does not — never a dead button), and the
+// save-back of the found address + parcel / folio number
+// through updateProbatePropertyAddress (existing) and
+// updateProbateParcelId (Slice 168, migration 20261216160000 —
+// until it is applied, a parcel save says exactly that and the
+// address half still lands).
 
 import { useEffect, useMemo, useState } from 'react';
 import { callMyPhoneLink, whatsAppChatLink } from '../lib/comms';
@@ -52,6 +68,7 @@ import {
   type ProbateLeadRow,
 } from '../lib/probate-leads-api';
 import { loadOutreachIdentity, EMPTY_IDENTITY, type OutreachIdentity } from '../lib/outreach-identity';
+import { ProbateFindProperty } from './FindProperty';
 import {
   buildProbateLetter,
   composeProbateText,
@@ -70,6 +87,8 @@ interface Props {
   onClose: () => void;
   onStatusChange: (lead: ProbateLeadRow, status: ProbateOutreachStatus) => Promise<void>;
   onFollowUpSaved: (leadId: string, followUpDate: string | null) => void;
+  onPropertySaved: (leadId: string, propertyAddress: string | null, parcelId: string | null) => void;
+  onOpenCounties?: () => void;
   onSkipTrace: (lead: ProbateLeadRow, dmIndex: number) => void;
   onGoogleLookup: (lead: ProbateLeadRow, dmIndex: number) => void;
   onDraftOutreach: (lead: ProbateLeadRow, dmIndex: number) => void;
@@ -251,12 +270,24 @@ export default function ProbateCaseFile(props: Props) {
             <strong>Property address:</strong> {lead.property_address || 'Not found yet — look it up on the property appraiser.'}
           </div>
           <div>
-            {appraiserUrl ? (
-              <a href={appraiserUrl} target="_blank" rel="noreferrer" style={{ fontSize: 13 }}>Search Property Appraiser ↗</a>
-            ) : (
-              <span style={{ fontSize: 13, color: '#64748b' }}>No appraiser link for this county yet — appraiser links exist only for the seven verified preset counties.</span>
-            )}
+            <strong>Parcel / folio number:</strong> {lead.parcel_id || 'Not saved yet — it is on the appraiser record, next to the address.'}
           </div>
+          {(!(lead.property_address || '').trim() || !(lead.parcel_id || '').trim()) ? (
+            <ProbateFindProperty
+              lead={lead}
+              userId={userId}
+              onPropertySaved={props.onPropertySaved}
+              onOpenCounties={props.onOpenCounties}
+            />
+          ) : (
+            <div>
+              {appraiserUrl ? (
+                <a href={appraiserUrl} target="_blank" rel="noreferrer" style={{ fontSize: 13 }}>Search Property Appraiser ↗</a>
+              ) : (
+                <span style={{ fontSize: 13, color: '#64748b' }}>No appraiser link for this county yet — appraiser links exist only for the seven verified preset counties.</span>
+              )}
+            </div>
+          )}
           <div>
             <strong>Attorney:</strong>{' '}
             {lead.has_attorney ? lead.attorney_names.join('; ') || 'Attorney listed on the docket' : 'None — Pro Se (no attorney on the other side)'}
