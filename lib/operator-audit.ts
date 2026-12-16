@@ -57,6 +57,8 @@ export const OPERATOR_ACTION_LABELS: Record<string, string> = {
   vendor_unverified: 'Removed a vendor verified mark',
   vendor_subscription: 'Changed a vendor subscription status',
   saas_plan_status: 'Changed a subscription plan status',
+  payout_recorded: 'Recorded a payout payment',
+  payout_voided: 'Voided a payout record',
 };
 
 export async function logOperatorAction(input: {

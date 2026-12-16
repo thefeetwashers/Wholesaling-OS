@@ -19,6 +19,7 @@ import { loadMyProfile, loadSellerPageSettings } from '../lib/portals';
 import { US_STATES } from '../lib/funding';
 import { buildScoutFinderFeeAgreement, SCOUT_FINDER_MERGE_TAGS, ATTORNEY_REVIEW_BANNER } from '../lib/contracts';
 import ReferrerPortal from './ReferrerPortal';
+import { loadPayoutRecords, scoutReadiness, type PayoutRecord } from '../lib/payouts';
 
 type DistressTag = (typeof DISTRESS_TAGS)[number]['value'];
 
@@ -385,6 +386,7 @@ function ScoutSubmitForm({ userId, onSubmitted }: { userId: string; onSubmitted:
 
 function MyScoutLeads({ userId, myEmail, myCompany, refreshKey }: { userId: string; myEmail: string; myCompany: string; refreshKey: number }) {
   const [leads, setLeads] = useState<ScoutLead[]>([]);
+  const [payouts, setPayouts] = useState<PayoutRecord[]>([]);
   const [err, setErr] = useState('');
   const [agreementFor, setAgreementFor] = useState<string | null>(null);
   useEffect(() => {
@@ -540,6 +542,7 @@ export function MyClaimedLeads({
   refreshKey?: number;
 }) {
   const [leads, setLeads] = useState<ScoutLead[]>([]);
+  const [payouts, setPayouts] = useState<PayoutRecord[]>([]);
   const [err, setErr] = useState('');
   const [agreementFor, setAgreementFor] = useState<string | null>(null);
   const [myEmail, setMyEmail] = useState('');
@@ -550,6 +553,12 @@ export function MyClaimedLeads({
     loadMyClaimedScoutLeads(userId)
       .then(setLeads)
       .catch((e: any) => setErr(e?.message || 'Could not load your claimed leads.'));
+    // Slice 167 — payout records visible to this claimer (RLS);
+    // a missing table simply leaves the readiness totals at
+    // their honest unloaded state, never a fake number.
+    loadPayoutRecords()
+      .then(setPayouts)
+      .catch(() => setPayouts([]));
   }, [userId]);
   useEffect(() => {
     load();
@@ -631,6 +640,13 @@ export function MyClaimedLeads({
           <Tracker status={l.status || 'claimed_reviewing'} />
           <Photos paths={l.photo_urls || []} />
           {l.seller_notes && <p style={{ fontSize: 13, color: '#475569', margin: '4px 0' }}>{l.seller_notes}</p>}
+          {/* Slice 167 — payee readiness from real state: the
+              Slice 130 W-9 checkbox + recorded payouts for this
+              lead. Record only — the platform never pays here. */}
+          <p style={{ fontSize: 12, color: '#334155', margin: '4px 0' }}>
+            Payout readiness: {scoutReadiness(l, payouts).line}. Payments are made by the operator outside the platform and
+            recorded on the Payouts &amp; W-9 desk — record only, not tax advice.
+          </p>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
             {nextOptions(l).map((o) => (
               <button

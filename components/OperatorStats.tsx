@@ -28,6 +28,7 @@ import {
 } from '../lib/problem-reports';
 import ManagedDispoRequests from './ManagedDispoRequests';
 import OperatorAuditLog from './OperatorAuditLog';
+import PayoutsDesk from './PayoutsDesk';
 import ProofOfFundsReview from './ProofOfFundsReview';
 
 function countBy<T extends string>(values: (T | null | undefined)[]): Record<string, number> {
@@ -329,6 +330,9 @@ export default function OperatorStats({ userEmail }: { userEmail: string | null 
 
       <h4 style={{ marginTop: 20 }}>Proof-of-funds verification</h4>
       <ProofOfFundsReview />
+
+      <h4 style={{ marginTop: 20 }}>Payouts &amp; W-9</h4>
+      <PayoutsDesk />
 
       <h4 style={{ marginTop: 20 }}>Audit Log</h4>
       <OperatorAuditLog />
