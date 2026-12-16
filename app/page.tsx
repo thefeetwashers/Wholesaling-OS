@@ -70,6 +70,7 @@ import TitleCompanyReview from '../components/TitleCompanyReview';
 import ReportProblemModal from '../components/ReportProblemModal';
 import SubscriptionBanner from '../components/SubscriptionBanner';
 import MyProviders from '../components/MyProviders';
+import DataExport from '../components/DataExport';
 import SellerPageSettingsCard from '../components/SellerPageSettings';
 import StorefrontSettingsCard from '../components/StorefrontSettings';
 import SignKit from '../components/SignKit';
@@ -425,7 +426,7 @@ export default function Home() {
 
   return (
     <div>
-      <p className="ws-buildtag">WholesalingOS — Production Build, Slice 157</p>
+      <p className="ws-buildtag">WholesalingOS — Production Build, Slice 158</p>
       {/* Slice 132, Part 5 — landing nav. Join goes to /join; Sign in
           goes to #signin, exactly the way the app already reaches
           sign-in (the AuthPanel lives in the #signin block below,
@@ -554,6 +555,10 @@ export default function Home() {
                 {/* Slice 137, Part B — My Providers (BYOK keys for the
                     AI Deal Copilot), next to the billing banner. */}
                 {userId && <MyProviders userId={userId} />}
+                {/* Slice 158 — My Data Export, on the same
+                    account-tools surface as My Providers: the
+                    wholesaler downloads their own records as CSV. */}
+                {userId && <DataExport userId={userId} />}
                 {role === 'wholesaler' && userId && <CommandCenter userId={userId} onNavigate={setView} />}
                 {role === 'wholesaler' && userId && <Sprint userId={userId} onNavigate={setView} />}
                 {role === 'wholesaler' && userId && <DealRadar onNavigate={setView} />}
