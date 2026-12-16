@@ -48,6 +48,7 @@ import {
 import FindBuyersPanel from '../../components/FindBuyersPanel';
 import OfferDocuments from '../../components/OfferDocuments';
 import OfferValuation from '../../components/OfferValuation';
+import ClosingTracker from '../../components/ClosingTracker';
 import { buyerTotal, money as dealMoney } from '../../lib/deal-pricing';
 import RealtorForeclosureDesk, { type AcquirePrefill } from '../../components/RealtorForeclosureDesk';
 import ListingSourcesDesk from '../../components/ListingSourcesDesk';
@@ -85,6 +86,7 @@ export default function AcquirePage() {
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [docsId, setDocsId] = useState<string | null>(null);
   const [valId, setValId] = useState<string | null>(null);
+  const [closingId, setClosingId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [statusBusyId, setStatusBusyId] = useState<string | null>(null);
   const formRef = useRef<HTMLFormElement | null>(null);
@@ -465,6 +467,7 @@ export default function AcquirePage() {
                 const expanded = expandedId === o.id;
                 const docsOpen = docsId === o.id;
                 const valOpen = valId === o.id;
+                const closingOpen = closingId === o.id;
                 const endTotal = buyerTotal(o);
                 return (
                   <div key={o.id} style={{ background: '#fff', color: '#0f172a', border: '1px solid #e2e8f0', borderRadius: 10, padding: 14 }}>
@@ -537,6 +540,13 @@ export default function AcquirePage() {
                       >
                         {valOpen ? 'Hide value & worksheet' : 'Value & worksheet'}
                       </button>
+                      <button
+                        type="button"
+                        onClick={() => setClosingId(closingOpen ? null : o.id || null)}
+                        style={{ padding: '7px 12px', borderRadius: 8, border: '1px solid #0f172a', background: closingOpen ? '#0f172a' : '#fff', color: closingOpen ? '#fff' : '#0f172a', fontWeight: 700, cursor: 'pointer', fontSize: 13 }}
+                      >
+                        {closingOpen ? 'Hide closing tracker' : 'Closing tracker'}
+                      </button>
                       {confirmDeleteId === o.id ? (
                         <>
                           <span style={{ fontSize: 12.5, color: '#b91c1c' }}>Delete this offer?</span>
@@ -571,6 +581,9 @@ export default function AcquirePage() {
                     {docsOpen && userId && <OfferDocuments offer={o} userId={userId} />}
                     {valOpen && userId && (
                       <OfferValuation offer={o} userId={userId} onOfferUpdated={replaceOffer} />
+                    )}
+                    {closingOpen && userId && (
+                      <ClosingTracker offer={o} userId={userId} onOfferUpdated={replaceOffer} />
                     )}
                   </div>
                 );

@@ -98,6 +98,20 @@ export interface AcquisitionOffer {
   // imported or scraped; the wholesaler pasted it themselves.
   listing_url?: string | null;
   notes?: string | null;
+  // Slice 155 — the closing tracker: the deal-to-close facts
+  // the wholesaler records once an offer is under contract.
+  // Title company is the NAME as typed/selected (no FK — the
+  // tracker is not a second title system); earnest money and
+  // the payout are the wholesaler's own record of money the
+  // platform never holds, moves, or verifies. Dates ride as
+  // 'YYYY-MM-DD' strings or null. All nullable, no defaults.
+  title_company_name?: string | null;
+  emd_amount?: number | null;
+  emd_held_by?: string | null;
+  closing_date?: string | null;
+  payout_amount?: number | null;
+  payout_date?: string | null;
+  closing_notes?: string | null;
   created_at?: string;
   updated_at?: string;
 }
@@ -113,7 +127,7 @@ export type AcquisitionOfferInput = Omit<
 > & { listingUrl?: string | null };
 
 const OFFER_SELECT =
-  'id, owner_id, property_address, city, state, zip, county, source, lead_name, realtor_name, realtor_email, realtor_phone, offer_amount, arv_low, arv_high, repairs_estimate, target_assignment_fee, status, published_deal_id, listing_url, notes, created_at, updated_at';
+  'id, owner_id, property_address, city, state, zip, county, source, lead_name, realtor_name, realtor_email, realtor_phone, offer_amount, arv_low, arv_high, repairs_estimate, target_assignment_fee, status, published_deal_id, listing_url, notes, title_company_name, emd_amount, emd_held_by, closing_date, payout_amount, payout_date, closing_notes, created_at, updated_at';
 
 function requireSupabase() {
   if (!supabaseConfigured || !supabase) {
@@ -131,6 +145,15 @@ const cleanText = (v: string | null | undefined): string | null => {
 
 const cleanMoney = (v: number | null | undefined): number | null =>
   typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : null;
+
+// Date columns ride as 'YYYY-MM-DD' strings (what a date
+// input produces and what PostgREST returns for a date
+// column). Blank becomes null; anything not in that shape
+// becomes null too — a malformed date is never stored.
+const cleanDate = (v: string | null | undefined): string | null => {
+  const t = (v || '').trim();
+  return /^\d{4}-\d{2}-\d{2}$/.test(t) ? t : null;
+};
 
 const cleanSource = (v: string | null | undefined): AcquisitionSource =>
   v === 'foreclosure' || v === 'pre_foreclosure' || v === 'realtor' || v === 'manual' || v === 'listing'
@@ -167,6 +190,13 @@ export async function createAcquisitionOffer(
       status: 'draft',
       listing_url: cleanText(input.listing_url ?? input.listingUrl),
       notes: cleanText(input.notes),
+      title_company_name: cleanText(input.title_company_name),
+      emd_amount: cleanMoney(input.emd_amount),
+      emd_held_by: cleanText(input.emd_held_by),
+      closing_date: cleanDate(input.closing_date),
+      payout_amount: cleanMoney(input.payout_amount),
+      payout_date: cleanDate(input.payout_date),
+      closing_notes: cleanText(input.closing_notes),
     })
     .select(OFFER_SELECT)
     .single();
@@ -215,6 +245,13 @@ export async function updateAcquisitionOffer(
     clean.listing_url = cleanText(patch.listing_url ?? patch.listingUrl);
   }
   if (patch.notes !== undefined) clean.notes = cleanText(patch.notes);
+  if (patch.title_company_name !== undefined) clean.title_company_name = cleanText(patch.title_company_name);
+  if (patch.emd_amount !== undefined) clean.emd_amount = cleanMoney(patch.emd_amount);
+  if (patch.emd_held_by !== undefined) clean.emd_held_by = cleanText(patch.emd_held_by);
+  if (patch.closing_date !== undefined) clean.closing_date = cleanDate(patch.closing_date);
+  if (patch.payout_amount !== undefined) clean.payout_amount = cleanMoney(patch.payout_amount);
+  if (patch.payout_date !== undefined) clean.payout_date = cleanDate(patch.payout_date);
+  if (patch.closing_notes !== undefined) clean.closing_notes = cleanText(patch.closing_notes);
   const { data, error } = await client
     .from('acquisition_offers')
     .update(clean)
