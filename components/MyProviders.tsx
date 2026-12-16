@@ -171,6 +171,15 @@ interface ProviderKeyStatus {
   has_whatsapp_app_secret?: boolean;
   has_whatsapp_verify_token?: boolean;
   has_smsgate_webhook_key?: boolean;
+  // Slice 150 — RentCast listings key, returned by the Slice 150
+  // extension of get_provider_key_status() (migration
+  // 20261215214500). OPTIONAL like the Slice 143 fields: the row
+  // has no such fields until that migration lands, and the card
+  // reads them defensively (undefined = not set up yet, never a
+  // guessed state). The mask is over the stored CIPHERTEXT — a
+  // presence indicator only, never a decrypted value.
+  has_rentcast_key?: boolean;
+  rentcast_key_mask?: string | null;
 }
 
 const EMPTY_PROV_STATUS: ProviderKeyStatus = {
@@ -298,6 +307,10 @@ export default function MyProviders({ userId }: { userId: string | null }) {
   const [batchKeyInput, setBatchKeyInput] = useState('');
   const [batchSaving, setBatchSaving] = useState(false);
   const [batchMsg, setBatchMsg] = useState('');
+  // Slice 150 — RentCast listings data.
+  const [rentcastKeyInput, setRentcastKeyInput] = useState('');
+  const [rentcastSaving, setRentcastSaving] = useState(false);
+  const [rentcastMsg, setRentcastMsg] = useState('');
   // Email provider.
   const [emailProvider, setEmailProvider] = useState<EmailProvider>('resend');
   const [resendKeyInput, setResendKeyInput] = useState('');
@@ -617,6 +630,7 @@ export default function MyProviders({ userId }: { userId: string | null }) {
     whatsapp_app_secret: 'whatsapp_app_secret_encrypted',
     whatsapp_verify_token: 'whatsapp_verify_token_encrypted',
     smsgate_webhook_signing_key: 'smsgate_webhook_signing_key_encrypted',
+    rentcast_api_key: 'rentcast_api_key_encrypted',
   };
 
   // Slice 143 — the ONE choke point for provider saves that
@@ -704,6 +718,52 @@ export default function MyProviders({ userId }: { userId: string | null }) {
       setBatchMsg(`Saving failed: ${err instanceof Error ? err.message : 'unknown error'}`);
     } finally {
       setBatchSaving(false);
+    }
+  };
+
+  // Slice 150 — has the Slice 150 migration landed, as far as
+  // the RPC row shows? Before it lands the row has no RentCast
+  // fields at all, and the card says "not set up yet" instead
+  // of offering a save that would fail on a missing column
+  // (same pattern as slice143Ready above).
+  const slice150Ready = (): boolean => {
+    if (!provStatus) return false;
+    return provStatus.has_rentcast_key !== undefined;
+  };
+
+  // Slice 150 — save the caller's own RentCast API key, through
+  // the same server-side encrypted route as every other secret
+  // (saveProviderRow). A saved key alone is NOT "connected" —
+  // the status line stays "Key saved — awaiting verification"
+  // until a real listings search on the Acquisition Desk
+  // succeeds on this key (the Slice 134 BatchData precedent).
+  const saveRentcastKey = async () => {
+    const key = rentcastKeyInput.trim();
+    if (key === '') {
+      setRentcastMsg('Paste your RentCast API key first — the field is empty.');
+      return;
+    }
+    if (!supabase) {
+      setRentcastMsg('Supabase is not configured on this deployment — keys cannot be saved.');
+      return;
+    }
+    setRentcastSaving(true);
+    setRentcastMsg('');
+    try {
+      await saveProviderRow({ rentcast_api_key: key });
+      // Never repopulate the input with the stored key; show
+      // the mask only (first 4 + last 4 chars).
+      setRentcastKeyInput('');
+      setProvStatus((cur) => ({
+        ...(cur ?? EMPTY_PROV_STATUS),
+        has_rentcast_key: true,
+        rentcast_key_mask: maskKey(key),
+      }));
+      setRentcastMsg('Saved — your RentCast key is stored for this account only.');
+    } catch (err) {
+      setRentcastMsg(`Saving failed: ${err instanceof Error ? err.message : 'unknown error'}`);
+    } finally {
+      setRentcastSaving(false);
     }
   };
 
@@ -1647,6 +1707,49 @@ export default function MyProviders({ userId }: { userId: string | null }) {
                     : 'No BatchData key saved yet. A saved key alone is not "connected": no provider is connected until a real key is saved AND a real call succeeds.'}
                 </p>
                 {batchMsg && <p style={{ fontSize: 13, color: '#6ee7b7', margin: '10px 0 0' }}>{batchMsg}</p>}
+              </>
+            )}
+          </div>
+
+          {/* Slice 150 — RentCast listings data (BYOK, optional). */}
+          <div style={{ borderTop: '1px solid rgba(148,163,184,0.28)', marginTop: 18, paddingTop: 16 }}>
+            <h3 style={{ margin: '0 0 4px', fontSize: 16 }}>🏠 Listings data (RentCast) (optional)</h3>
+            <p style={{ fontSize: 13.5, color: '#cbd5e1', margin: '0 0 10px', maxWidth: 720 }}>
+              Paste your OWN RentCast API key (BYOK — never a shared key). RentCast has a free plan, and the
+              key is your own, from your own RentCast account. With a key saved, the Acquisition Desk
+              (&ldquo;Listings pulled in for you&rdquo;) pulls active sale listings on your key and your
+              RentCast credits.
+            </p>
+            {provNotSetUp ? (
+              <p style={{ fontSize: 13.5, color: '#fca5a5', margin: 0 }}>
+                Listings settings are not set up yet — run the Slice 134 migration.
+              </p>
+            ) : !slice150Ready() ? (
+              <p style={{ fontSize: 13.5, color: '#fca5a5', margin: 0 }}>
+                Listings settings are not set up yet — run the Slice 150 migration.
+              </p>
+            ) : (
+              <>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                  <input
+                    type="password"
+                    value={rentcastKeyInput}
+                    onChange={(e) => setRentcastKeyInput(e.target.value)}
+                    placeholder="Paste your RentCast API key here"
+                    aria-label="RentCast API key"
+                    autoComplete="off"
+                    style={{ flex: '1 1 280px', minWidth: 220, margin: 0 }}
+                  />
+                  <button type="button" onClick={saveRentcastKey} disabled={rentcastSaving}>
+                    {rentcastSaving ? 'Saving…' : 'Save RentCast key'}
+                  </button>
+                </div>
+                <p style={{ fontSize: 13, color: '#94a3b8', margin: '10px 0 0' }}>
+                  {provStatus?.has_rentcast_key
+                    ? `Key saved — awaiting verification. RentCast key saved: ${provStatus.rentcast_key_mask || '••••••••'} — a saved key alone is not "connected": the connection verifies when a first real listings search succeeds on your Acquisition Desk.`
+                    : 'No key saved. A saved key alone is not "connected": no provider is connected until a real key is saved AND a real call succeeds.'}
+                </p>
+                {rentcastMsg && <p style={{ fontSize: 13, color: '#6ee7b7', margin: '10px 0 0' }}>{rentcastMsg}</p>}
               </>
             )}
           </div>

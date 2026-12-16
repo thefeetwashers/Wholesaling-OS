@@ -41,6 +41,7 @@ const SECRET_COLUMNS: Record<string, string> = {
   whatsapp_app_secret: 'whatsapp_app_secret_encrypted',
   whatsapp_verify_token: 'whatsapp_verify_token_encrypted',
   smsgate_webhook_signing_key: 'smsgate_webhook_signing_key_encrypted',
+  rentcast_api_key: 'rentcast_api_key_encrypted',
 };
 
 // Identity (non-secret) columns the browser may set through

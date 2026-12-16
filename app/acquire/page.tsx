@@ -47,6 +47,7 @@ import {
 } from '../../lib/acquisition-offers';
 import FindBuyersPanel from '../../components/FindBuyersPanel';
 import RealtorForeclosureDesk, { type AcquirePrefill } from '../../components/RealtorForeclosureDesk';
+import ListingSourcesDesk from '../../components/ListingSourcesDesk';
 
 const money = (n: number | null | undefined): string =>
   n == null ? 'not provided' : `$${Math.round(n).toLocaleString()}`;
@@ -479,6 +480,13 @@ export default function AcquirePage() {
                       {o.realtor_name ? ` · Realtor: ${o.realtor_name}` : ''}
                     </p>
                     {o.notes && <p style={{ fontSize: 13, color: '#475569', margin: '4px 0 0' }}>{o.notes}</p>}
+                    {o.listing_url && (
+                      <p style={{ fontSize: 13, margin: '4px 0 0' }}>
+                        <a href={o.listing_url} target="_blank" rel="noreferrer" style={{ color: '#1d4ed8', fontWeight: 700 }}>
+                          View listing ↗
+                        </a>
+                      </p>
+                    )}
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', marginTop: 10 }}>
                       <label style={{ fontSize: 12.5, color: '#475569' }}>
                         Status{' '}
@@ -542,6 +550,14 @@ export default function AcquirePage() {
       )}
 
       <RealtorForeclosureDesk onStartOffer={applyPrefill} />
+
+      <ListingSourcesDesk
+        userId={userId}
+        onOfferSaved={(row) => {
+          setOffers((prev) => [row, ...prev]);
+          setMsg('Listing saved to your Acquisition Desk as a draft — every money field is blank for you to fill in yourself.');
+        }}
+      />
     </main>
   );
 }

@@ -20,13 +20,14 @@ import { supabase, supabaseConfigured } from './supabase';
 //     match-alert flow (lib/match-alerts.ts), user-tapped, for a
 //     deal the wholesaler actually published.
 
-export type AcquisitionSource = 'foreclosure' | 'pre_foreclosure' | 'realtor' | 'manual';
+export type AcquisitionSource = 'foreclosure' | 'pre_foreclosure' | 'realtor' | 'manual' | 'listing';
 
 export const ACQUISITION_SOURCES: AcquisitionSource[] = [
   'foreclosure',
   'pre_foreclosure',
   'realtor',
   'manual',
+  'listing',
 ];
 
 export const ACQUISITION_SOURCE_LABELS: Record<AcquisitionSource, string> = {
@@ -34,6 +35,7 @@ export const ACQUISITION_SOURCE_LABELS: Record<AcquisitionSource, string> = {
   pre_foreclosure: 'Pre-foreclosure',
   realtor: 'Realtor / pocket listing',
   manual: 'My own find',
+  listing: 'Listing I found',
 };
 
 export type AcquisitionStatus =
@@ -91,6 +93,10 @@ export interface AcquisitionOffer {
   target_assignment_fee?: number | null;
   status?: AcquisitionStatus;
   published_deal_id?: string | null;
+  // Slice 150 — the link to the listing the wholesaler found on
+  // a listing site and saved by hand (source 'listing'). Never
+  // imported or scraped; the wholesaler pasted it themselves.
+  listing_url?: string | null;
   notes?: string | null;
   created_at?: string;
   updated_at?: string;
@@ -98,13 +104,16 @@ export interface AcquisitionOffer {
 
 // What the add form submits. Money arrives already converted to
 // number-or-null by the caller (blank input = null, never 0).
+// Slice 150: callers may pass the listing link as listingUrl
+// (camelCase) instead of the column-named listing_url; create
+// accepts either and stores listing_url.
 export type AcquisitionOfferInput = Omit<
   AcquisitionOffer,
   'id' | 'owner_id' | 'status' | 'published_deal_id' | 'created_at' | 'updated_at'
->;
+> & { listingUrl?: string | null };
 
 const OFFER_SELECT =
-  'id, owner_id, property_address, city, state, zip, county, source, lead_name, realtor_name, realtor_email, realtor_phone, offer_amount, arv_low, arv_high, repairs_estimate, target_assignment_fee, status, published_deal_id, notes, created_at, updated_at';
+  'id, owner_id, property_address, city, state, zip, county, source, lead_name, realtor_name, realtor_email, realtor_phone, offer_amount, arv_low, arv_high, repairs_estimate, target_assignment_fee, status, published_deal_id, listing_url, notes, created_at, updated_at';
 
 function requireSupabase() {
   if (!supabaseConfigured || !supabase) {
@@ -124,7 +133,9 @@ const cleanMoney = (v: number | null | undefined): number | null =>
   typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : null;
 
 const cleanSource = (v: string | null | undefined): AcquisitionSource =>
-  v === 'foreclosure' || v === 'pre_foreclosure' || v === 'realtor' || v === 'manual' ? v : 'manual';
+  v === 'foreclosure' || v === 'pre_foreclosure' || v === 'realtor' || v === 'manual' || v === 'listing'
+    ? v
+    : 'manual';
 
 export async function createAcquisitionOffer(
   userId: string,
@@ -154,6 +165,7 @@ export async function createAcquisitionOffer(
       repairs_estimate: cleanMoney(input.repairs_estimate),
       target_assignment_fee: cleanMoney(input.target_assignment_fee),
       status: 'draft',
+      listing_url: cleanText(input.listing_url ?? input.listingUrl),
       notes: cleanText(input.notes),
     })
     .select(OFFER_SELECT)
@@ -199,6 +211,9 @@ export async function updateAcquisitionOffer(
   if (patch.arv_high !== undefined) clean.arv_high = cleanMoney(patch.arv_high);
   if (patch.repairs_estimate !== undefined) clean.repairs_estimate = cleanMoney(patch.repairs_estimate);
   if (patch.target_assignment_fee !== undefined) clean.target_assignment_fee = cleanMoney(patch.target_assignment_fee);
+  if (patch.listing_url !== undefined || patch.listingUrl !== undefined) {
+    clean.listing_url = cleanText(patch.listing_url ?? patch.listingUrl);
+  }
   if (patch.notes !== undefined) clean.notes = cleanText(patch.notes);
   const { data, error } = await client
     .from('acquisition_offers')
