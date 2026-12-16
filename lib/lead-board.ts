@@ -58,6 +58,38 @@ export function leadPhoneCount(lead: Lead): number {
   return all.size;
 }
 
+// Slice 161 — EVERY number on the record, in dialing order:
+// the chosen skip-traced number (owner_phone) first, then the
+// lead's phones[] entries in their stored order, duplicates
+// dropped. `fromList` says which storage a number lives in, so
+// the card's remove button clears the right field through
+// updateLeadFields: owner_phone is cleared to null; a list
+// number is removed from phones[]. Nothing is merged or
+// re-ordered — if the first number does not work, the next
+// one on the record is right under it.
+export interface LeadPhoneEntry {
+  value: string;
+  fromList: boolean;
+}
+
+export function leadAllPhones(lead: Lead): LeadPhoneEntry[] {
+  const out: LeadPhoneEntry[] = [];
+  const seen = new Set<string>();
+  const own = (lead.owner_phone || '').trim();
+  if (own) {
+    out.push({ value: own, fromList: false });
+    seen.add(own);
+  }
+  for (const p of lead.phones || []) {
+    const v = (p || '').trim();
+    if (v && !seen.has(v)) {
+      out.push({ value: v, fromList: true });
+      seen.add(v);
+    }
+  }
+  return out;
+}
+
 export function leadEmailCount(lead: Lead): number {
   const all = new Set<string>();
   if ((lead.owner_email || '').trim()) all.add((lead.owner_email as string).trim());

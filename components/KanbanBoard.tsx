@@ -30,8 +30,13 @@ import GoogleSkipTraceModal from './GoogleSkipTraceModal';
 // write into the first message. Skip-trace opens the same
 // Google Lookup modal Leads uses, saving onto owner_phone /
 // owner_email exactly as Leads saves it.
+//
+// Slice 161 — cards now list EVERY phone number on the lead
+// with per-number Call / Text and add / remove through the
+// same updateLeadFields (see LeadCard), and the explainer
+// links to the First Deal Path on the dashboard.
 
-export default function KanbanBoard({ userId }: { userId: string }) {
+export default function KanbanBoard({ userId, onOpenPath }: { userId: string; onOpenPath?: () => void }) {
   const [leads, setLeads] = useState<Lead[] | null>(null);
   const [identity, setIdentity] = useState<OutreachIdentity | null>(null);
   const [tab, setTab] = useState('all');
@@ -50,6 +55,13 @@ export default function KanbanBoard({ userId }: { userId: string }) {
     loadOutreachIdentity(userId).then((id) => { if (live) setIdentity(id); }).catch(() => {});
     return () => { live = false; };
   }, [userId]);
+
+  // Slice 161 — a card edited its own lead (a phone number
+  // added or removed on the card): swap the updated row into
+  // local state, the same pattern the skip-trace save uses.
+  const onLeadUpdated = (updated: Lead) => {
+    setLeads((prev) => (prev || []).map((x) => (x.id === updated.id ? updated : x)));
+  };
 
   const move = async (lead: Lead, status: LeadStatus) => {
     if (!lead.id || lead.status === status) return;
@@ -99,6 +111,19 @@ export default function KanbanBoard({ userId }: { userId: string }) {
         lead. Tap Call, Text, or Email on a card to reach out from your own phone — the message is already
         written with your company name. Drag a card, or use its arrow buttons, when a lead moves to the next
         stage — the new stage saves to the same lead record your Leads list edits.
+        {onOpenPath && (
+          <>
+            {' '}New to this?{' '}
+            <button
+              type="button"
+              onClick={onOpenPath}
+              style={{ background: 'none', border: 'none', color: '#7dd3fc', cursor: 'pointer', fontSize: 13.5, padding: 0, textDecoration: 'underline' }}
+            >
+              Follow the First Deal Path
+            </button>{' '}
+            — it walks you from your first lead to a closed deal, step by step.
+          </>
+        )}
       </p>
 
       <OutreachIdentityCard userId={userId} onSaved={setIdentity} />
@@ -146,6 +171,8 @@ export default function KanbanBoard({ userId }: { userId: string }) {
                     identity={identity}
                     todayISO={todayISO}
                     onSkipTrace={setSkipTarget}
+                    userId={userId}
+                    onLeadUpdated={onLeadUpdated}
                     footer={
                       <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 8 }}>
                         <button

@@ -18,6 +18,7 @@ import AuctionDirectory from '../components/AuctionDirectory';
 import DashboardBand from '../components/DashboardBand';
 import CommandCenter from '../components/CommandCenter';
 import DealFlow from '../components/DealFlow';
+import FirstDealPath from '../components/FirstDealPath';
 import Sprint from '../components/Sprint';
 import DealRadar from '../components/DealRadar';
 import AuctionFeed from '../components/AuctionFeed';
@@ -426,7 +427,7 @@ export default function Home() {
 
   return (
     <div>
-      <p className="ws-buildtag">WholesalingOS — Production Build, Slice 160</p>
+      <p className="ws-buildtag">WholesalingOS — Production Build, Slice 161</p>
       {/* Slice 132, Part 5 — landing nav. Join goes to /join; Sign in
           goes to #signin, exactly the way the app already reaches
           sign-in (the AuthPanel lives in the #signin block below,
@@ -531,6 +532,13 @@ export default function Home() {
                     rows, with the one next step. Additive only —
                     everything below is unchanged. */}
                 {role === 'wholesaler' && userId && <DealFlow userId={userId} />}
+                {/* Slice 161 — the First Deal Path, directly under
+                    Deal Flow: the trainer layer for a newcomer.
+                    Seven steps from first lead to closed deal,
+                    each checking itself off from the wholesaler's
+                    own real records (lib/first-deal-path) — never
+                    hand-checked, never faked. */}
+                {role === 'wholesaler' && userId && <FirstDealPath userId={userId} onNavigate={setView} />}
                 <section style={{ background: 'linear-gradient(135deg, #064e3b 0%, #0b2e26 55%, #0b1220 100%)', border: '1px solid rgba(16,185,129,0.35)', borderRadius: 14, padding: '18px 20px' }}>
                   <h2 style={{ margin: '0 0 4px', fontSize: 20 }}>Your dashboard</h2>
                   <p style={{ fontSize: 13.5, color: '#cbd5e1', margin: 0, maxWidth: 720 }}>Your office at a glance — your portal below, your pipeline, and the marketplace in one place.</p>
@@ -633,7 +641,7 @@ export default function Home() {
               <div id="probate"><ProbateLeads userId={userId} onDraftContract={openContractDraft} /></div>
             )}
             {view === 'board' && (
-              <div id="board"><KanbanBoard userId={userId} /></div>
+              <div id="board"><KanbanBoard userId={userId} onOpenPath={() => setView('dashboard')} /></div>
             )}
             {view === 'field' && userId && (
               <><div id="field"><FieldCapture userId={userId} /></div><RouteBoard userId={userId} /></>

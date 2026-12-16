@@ -50,6 +50,7 @@ import { loadMyStorefront, type StorefrontProfile } from '../lib/storefront';
 import ProbateOutreachModal from './ProbateOutreachModal';
 import ProbateDirectMailPrintModal from './ProbateDirectMailPrintModal';
 import CountyPresetBar from './CountyPresetBar';
+import CountyPicker from './CountyPicker';
 import { DEFAULT_FLORIDA_COUNTY_PRESET, type FloridaCountyPreset } from '../lib/floridaCountyPresets';
 import GoogleSkipTraceModal from './GoogleSkipTraceModal';
 import { formatPersonName } from '../lib/probate-import';
@@ -195,6 +196,17 @@ export default function ProbateLeads({ userId, onDraftContract }: { userId: stri
   // the county for new imports, the appraiser link for rows, and
   // the default city/state for the Google lookup modal.
   const [selectedCounty, setSelectedCounty] = useState<FloridaCountyPreset>(DEFAULT_FLORIDA_COUNTY_PRESET);
+  // Slice 161 — any county in any state: the seven presets carry
+  // verified clerk / appraiser links, but a docket can come from
+  // any county in the country. The county picker (lib/us-counties
+  // — all 56 state codes, every county) files the import under
+  // the picked county when the wholesaler turns it on; the
+  // preset stays in charge otherwise. A picked county gets NO
+  // clerk or appraiser link — those exist only for the presets.
+  const [anyCounty, setAnyCounty] = useState<{ state: string; county: string }>({ state: 'FL', county: 'St. Lucie' });
+  const [useAnyCounty, setUseAnyCounty] = useState(false);
+  const importCountyLabel = useAnyCounty ? `${anyCounty.county} County, ${anyCounty.state}` : selectedCounty.label;
+  const lookupCityState = useAnyCounty ? `${anyCounty.county} County, ${anyCounty.state}` : selectedCounty.defaultCityState;
   const [googleTarget, setGoogleTarget] = useState<{ lead: ProbateLeadRow; dmIndex: number } | null>(null);
 
   async function loadLinked() {
@@ -261,7 +273,7 @@ export default function ProbateLeads({ userId, onDraftContract }: { userId: stri
     setImportResult('');
     setBanner('');
     try {
-      const parsed = parseProbateCsv(text, selectedCounty.label);
+      const parsed = parseProbateCsv(text, importCountyLabel);
       if (parsed.error) {
         setImportResult(`Import failed: ${parsed.error}`);
         return;
@@ -506,7 +518,8 @@ export default function ProbateLeads({ userId, onDraftContract }: { userId: stri
     <div>
       <h2 style={{ fontSize: 20, margin: '0 0 4px' }}>⚖️ Probate Leads</h2>
       <p style={{ fontSize: 13, color: '#cbd5e1', margin: '0 0 16px' }}>
-        Import a court docket CSV from any of the seven Florida county presets below and work the
+        Import a court docket CSV from any of the seven Florida county presets below — or from
+        any county in any state with the county picker under the presets — and work the
         priority list: pro se cases first — no attorney on the other side. CLOSED cases import as
         archived; they stay callable, they just never appear in the priority tabs. No skip-trace
         provider is connected yet — contact details are entered manually until one is.
@@ -555,6 +568,44 @@ export default function ProbateLeads({ userId, onDraftContract }: { userId: stri
       </div>
 
       <CountyPresetBar selectedCounty={selectedCounty} onSelectCounty={setSelectedCounty} />
+
+      {/* Slice 161 — any county, any state. The presets above are
+          the counties with verified clerk + appraiser links; this
+          picker (every state, every county, from lib/us-counties)
+          is how a docket from anywhere else gets filed under its
+          real county. Turning it on changes the import county and
+          the skip-trace search area — nothing else. */}
+      <div style={{ background: '#fff', color: '#0f172a', border: '1px solid #e2e8f0', borderRadius: 8, padding: 12, marginBottom: 16 }}>
+        <div style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.5, color: '#64748b' }}>
+          Any county, any state
+        </div>
+        <p style={{ fontSize: 13, color: '#334155', margin: '6px 0 10px', maxWidth: 720 }}>
+          No preset for your county? Pick it here — every state and every county in the country —
+          and turn it on. The import files the cases under that county, and skip-trace searches
+          use it as the area. Clerk and appraiser links are verified only for the seven preset
+          counties above; for any other county, find the offices in the County Desk&apos;s state directory.
+        </p>
+        <CountyPicker
+          idPrefix="probate-county"
+          stateCode={anyCounty.state}
+          county={anyCounty.county}
+          onChange={(state, county) => setAnyCounty({ state, county })}
+        />
+        <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13.5, marginTop: 10, cursor: 'pointer' }}>
+          <input
+            type="checkbox"
+            checked={useAnyCounty}
+            onChange={(e) => setUseAnyCounty(e.target.checked)}
+            style={{ width: 17, height: 17 }}
+          />
+          File imports under {anyCounty.county} County, {anyCounty.state} instead of the preset
+        </label>
+        {useAnyCounty && (
+          <p style={{ fontSize: 12.5, color: '#065f46', margin: '6px 0 0' }}>
+            On: new imports land under {importCountyLabel}.
+          </p>
+        )}
+      </div>
 
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
         {tabs.map((t) => (
@@ -925,7 +976,7 @@ export default function ProbateLeads({ userId, onDraftContract }: { userId: stri
           target={{ kind: 'probate', leadId: googleTarget.lead.id, decisionMakerIndex: googleTarget.dmIndex }}
           ownerName={googleTarget.lead.decision_makers[googleTarget.dmIndex]?.name || ''}
           propertyAddress={googleTarget.lead.property_address || ''}
-          cityState={selectedCounty.defaultCityState}
+          cityState={lookupCityState}
           currentPhone={googleTarget.lead.decision_makers[googleTarget.dmIndex]?.phone || null}
           currentEmail={googleTarget.lead.decision_makers[googleTarget.dmIndex]?.email || null}
           onSave={async (phone, email) => {

@@ -2,14 +2,17 @@
 
 import { useEffect, useState } from 'react';
 import { supabaseConfigured } from '../lib/supabase';
-import { loadCountyLinks, loadStateDirectories, loadUserCounties, saveUserCounty, deleteUserCounty, US_STATES, type CountyLinkRow, type StateDirectoryRow } from '../lib/directories';
+import { loadCountyLinks, loadStateDirectories, loadUserCounties, saveUserCounty, deleteUserCounty, type CountyLinkRow, type StateDirectoryRow } from '../lib/directories';
 import StateRecords from './StateRecords';
 import RecordsRequestDesk from './RecordsRequestDesk';
 import PublicNotices from './PublicNotices';
 import PropertyLookup from './PropertyLookup';
 import CsvLeadImporter from './CsvLeadImporter';
 import CountyPresetBar from './CountyPresetBar';
-import { DEFAULT_FLORIDA_COUNTY_PRESET, type FloridaCountyPreset } from '../lib/floridaCountyPresets';
+import CountyPicker from './CountyPicker';
+import { DEFAULT_FLORIDA_COUNTY_PRESET, presetForCountyLabel, type FloridaCountyPreset } from '../lib/floridaCountyPresets';
+import { US_STATES as ALL_STATE_CODES } from '../lib/us-counties';
+import { STATE_NAMES } from '../lib/listing-sources';
 
 // County records (Slice 22). Two platform-verified layers, both read
 // from Supabase — nothing here is guessed:
@@ -62,6 +65,27 @@ export default function Counties({ userId }: { userId: string | null }) {
   // the distress importer area: the clerk + appraiser links above
   // the importer, and the county the imported rows belong to.
   const [selectedCounty, setSelectedCounty] = useState<FloridaCountyPreset>(DEFAULT_FLORIDA_COUNTY_PRESET);
+  // Slice 161 — the any-county picker next to the preset bar:
+  // every state and county in the country (lib/us-counties).
+  // Picking a county pre-fills the "your own county links" form
+  // below with it, and when the pick is one of the seven preset
+  // counties it selects that preset too, so its verified links
+  // show in the bar. Any other county honestly has no platform
+  // links until the wholesaler saves their own in section 3.
+  const [deskCounty, setDeskCounty] = useState<{ state: string; county: string }>({ state: 'FL', county: 'St. Lucie' });
+  const pickDeskCounty = (state: string, county: string) => {
+    setDeskCounty({ state, county });
+    setFState(state);
+    setFCounty(county);
+    if (state === 'FL') {
+      const preset = presetForCountyLabel(`${county} County, FL`);
+      if (preset) setSelectedCounty(preset);
+    }
+  };
+  const deskPlatformRow = counties.find(
+    (c) => !c.added_by && c.state_code === deskCounty.state && c.county_name === deskCounty.county,
+  );
+  const deskPreset = deskCounty.state === 'FL' ? presetForCountyLabel(`${deskCounty.county} County, FL`) : null;
 
   const refreshMine = () => {
     if (userId) loadUserCounties(userId).then(setMine).catch(() => {});
@@ -183,6 +207,33 @@ export default function Counties({ userId }: { userId: string | null }) {
           appraiser links for it are right there. */}
       <PropertyLookup userId={userId} />
       <CountyPresetBar selectedCounty={selectedCounty} onSelectCounty={setSelectedCounty} />
+      {/* Slice 161 — any county, any state, beside the presets:
+          the picker covers the whole country (lib/us-counties);
+          the status line says plainly which verified links, if
+          any, the platform has for the picked county. */}
+      <div style={{ background: '#fff', color: '#0f172a', border: '1px solid #e2e8f0', borderRadius: 8, padding: 12, marginBottom: 16 }}>
+        <div style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.5, color: '#64748b' }}>
+          Any county, any state
+        </div>
+        <p style={{ fontSize: 13, color: '#334155', margin: '6px 0 10px', maxWidth: 720 }}>
+          Working a county with no preset? Pick it here — every state and every county. The pick
+          fills in the “your own county links” form in section 3, so you can save the offices you
+          find through the state directory in section 1.
+        </p>
+        <CountyPicker
+          idPrefix="county-desk"
+          stateCode={deskCounty.state}
+          county={deskCounty.county}
+          onChange={pickDeskCounty}
+        />
+        <p style={{ fontSize: 12.5, color: '#334155', margin: '8px 0 0' }}>
+          {deskPlatformRow
+            ? `${deskCounty.county} County, ${deskCounty.state} is in the platform's verified set — its links are in the county list for its state.`
+            : deskPreset
+              ? `${deskCounty.county} County, ${deskCounty.state} is one of the seven preset counties — its verified clerk and appraiser links are in the preset bar above.`
+              : `No platform-verified links for ${deskCounty.county} County, ${deskCounty.state} yet — find its offices through the state directory in section 1 and save them as your own links in section 3.`}
+        </p>
+      </div>
       <CsvLeadImporter userId={userId} />
 
       <StateRecords userId={userId} />
@@ -201,7 +252,11 @@ export default function Counties({ userId }: { userId: string | null }) {
             <label style={{ fontSize: 13 }}>
               State{' '}
               <select value={fState} onChange={(e) => setFState(e.target.value)}>
-                {US_STATES.map((s) => <option key={s.code} value={s.code}>{s.name}</option>)}
+                {/* Slice 161 — every state + DC + territories, from
+                    lib/us-counties (the list here stopped at the 50
+                    states). Values stay the 2-letter codes the
+                    saved rows have always carried. */}
+                {ALL_STATE_CODES.map((code) => <option key={code} value={code}>{STATE_NAMES[code] || code} ({code})</option>)}
               </select>
             </label>
             <input placeholder="County name (e.g. Cook)" value={fCounty} onChange={(e) => setFCounty(e.target.value)} />

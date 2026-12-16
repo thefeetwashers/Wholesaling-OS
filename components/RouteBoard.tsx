@@ -41,6 +41,13 @@ export default function RouteBoard({ userId }: { userId: string }) {
 
   if (leads === null) return null;
 
+  // Slice 161 — a row edited its own lead (a phone number
+  // added or removed on the row): swap the updated row into
+  // local state so the list and the run stay in step.
+  const onLeadUpdated = (updated: Lead) => {
+    setLeads((prev) => (prev || []).map((x) => (x.id === updated.id ? updated : x)));
+  };
+
   const toggle = (id: string) =>
     setPicked((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
   const move = (id: string, dir: -1 | 1) =>
@@ -79,6 +86,8 @@ export default function RouteBoard({ userId }: { userId: string }) {
               todayISO={todayISO}
               checked={!!l.id && picked.includes(l.id)}
               onToggle={(lead) => lead.id && toggle(lead.id)}
+              userId={userId}
+              onLeadUpdated={onLeadUpdated}
             />
           ))}
         </ul>

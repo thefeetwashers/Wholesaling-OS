@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { US_STATES } from '../lib/directories';
+import { STATE_NAMES } from '../lib/listing-sources';
+import CountyPicker from './CountyPicker';
 import { loadLetterIdentity, saveLetterIdentity, escHtml, openPrintWindow, type LetterIdentity } from '../lib/letter-identity';
 import { REQUEST_TYPES, requestType, buildRequestLetter, loadRequestLog, saveRequestLog, newLogId, importStamp, type RequestLogEntry } from '../lib/records-request';
 
@@ -38,7 +39,13 @@ export default function RecordsRequestDesk({ userId }: { userId: string | null }
 
   if (!userId) return null;
 
-  const stateName = (US_STATES.filter((s) => s.code === stateCode)[0] || US_STATES[0]).name;
+  // Slice 161 — the state list is lib/us-counties' full set
+  // (50 states + DC + territories; the directories list this
+  // desk used before stopped at the 50), with display names
+  // from the platform's STATE_NAMES map. lawFor() falls back
+  // to a generic "public records law" phrase for any code
+  // without a verified citation — nothing is invented.
+  const stateName = STATE_NAMES[stateCode] || stateCode;
   const type = requestType(typeKey);
   const letter = buildRequestLetter({
     identity,
@@ -124,13 +131,17 @@ export default function RecordsRequestDesk({ userId }: { userId: string | null }
             {REQUEST_TYPES.map((t) => <option key={t.key} value={t.key}>{t.label}</option>)}
           </select>
         </label>
-        <label style={{ fontSize: 13 }}>
-          State{' '}
-          <select value={stateCode} onChange={(e) => setStateCode(e.target.value)}>
-            {US_STATES.map((s) => <option key={s.code} value={s.code}>{s.name}</option>)}
-          </select>
-        </label>
-        <input placeholder="County name (e.g. St. Lucie)" value={county} onChange={(e) => setCounty(e.target.value)} />
+        <div>
+          {/* Slice 161 — state AND county from the one national
+              list (lib/us-counties), replacing the 50-state
+              dropdown + free-typed county. */}
+          <CountyPicker
+            idPrefix="records-county"
+            stateCode={stateCode}
+            county={county}
+            onChange={(s, c) => { setStateCode(s); setCounty(c); }}
+          />
+        </div>
         <label style={{ fontSize: 13 }}>
           Period{' '}
           <select value={period} onChange={(e) => setPeriod(e.target.value)}>

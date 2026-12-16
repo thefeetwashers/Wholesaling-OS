@@ -104,6 +104,15 @@ export default function Sidebar({
               <span className="ws-side-ico">🧭</span>
               Deal Flow
             </button>
+            {/* Slice 161 — First Deal Path: it lands on the
+                dashboard too, where the guided seven-step path
+                sits directly under the Deal Flow strip. Reached
+                with onView('dashboard') exactly like Deal Flow
+                above — no new route invented. */}
+            <button className="ws-side-item" onClick={() => onView('dashboard')}>
+              <span className="ws-side-ico">🏁</span>
+              First Deal Path
+            </button>
             <a className="ws-side-item" style={{ textDecoration: 'none' }} href="/deals">
               <span className="ws-side-ico">🏠</span>
               Off-Market Deals
