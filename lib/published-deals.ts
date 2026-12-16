@@ -274,6 +274,37 @@ export async function fetchMyPublishedDealById(id: string): Promise<PublishedDea
   return data as PublishedDeal;
 }
 
+// Slice 159 — the owner's own deals as a LIST (published and
+// unpublished alike — the same rows fetchMyPublishedDealById
+// returns one at a time, so an export or an owner view is the
+// wholesaler's complete records, with the published flag on
+// each row saying which state it is in). Ownership is scoped
+// exactly the way updatePublishedDeal / deletePublishedDeal
+// scope it: the caller passes their user id and the query
+// carries .eq('user_id', userId), so another wholesaler's row
+// can never come back here; RLS is the second gate, not the
+// only one. This is the owner-scoped list loader the public
+// marketplace read (fetchPublishedDeals) is NOT — that read is
+// untouched and still serves every owner's published rows to
+// the public. Newest first, like the other list reads in this
+// file, and the status select uses the same defensive retry as
+// the other fetchers: if the Slice 133 status column is not
+// there yet, the read retries without it and a missing status
+// reads as Active downstream.
+export async function fetchMyPublishedDeals(userId: string): Promise<PublishedDeal[]> {
+  if (!supabaseConfigured || !supabase) return [];
+  const run = async (withStatus: boolean) =>
+    supabase
+      .from('published_deals')
+      .select(withStatus ? `${DEAL_SELECT}, status` : DEAL_SELECT)
+      .eq('user_id', userId)
+      .order('created_at', { ascending: false });
+  let { data, error } = await run(true);
+  if (error) ({ data, error } = await run(false));
+  if (error) throw error;
+  return (data || []) as PublishedDeal[];
+}
+
 // Explicit opt-in only: the wholesaler confirms the publish form.
 // The write selects its row back, so a refused save throws
 // instead of looking published.

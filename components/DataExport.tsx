@@ -17,14 +17,16 @@
 //   * Probate leads — fetchProbateLeads with includeClosed
 //     (lib/probate-leads-api.ts), so the export is the
 //     wholesaler's complete probate records, open and closed.
-//   * Published deals — NOT exported in this slice: the only
-//     list read for published deals is the public marketplace
-//     read (every owner's published rows), and there is no
-//     existing owner-scoped list loader to reuse. Rather than
-//     invent a read or pull other wholesalers' rows into the
-//     browser, the row below says so plainly and offers no
-//     download. (Published deals carry no street address by
-//     design, and none could appear here.)
+//   * Published deals — fetchMyPublishedDeals
+//     (lib/published-deals.ts, added in Slice 159): the
+//     owner-scoped list loader, scoped by user_id exactly the
+//     way the owner edit/delete functions scope their writes.
+//     The public marketplace read is never used here. The
+//     export carries the owner's own deals, published and
+//     unpublished, with the published flag on each row.
+//     Published deals carry no street address by design, and
+//     no address column appears — comps are not exported
+//     either, because comp rows can carry addresses.
 //
 // Money the wholesaler never typed exports BLANK (the
 // serializer in lib/data-export.ts turns null into an empty
@@ -45,6 +47,7 @@ import {
 import { loadCashBuyers, type CashBuyerRow } from '../lib/cash-buyers';
 import { loadMyBuyBox, type BuyBox } from '../lib/buy-box';
 import { fetchProbateLeads, type ProbateLeadRow } from '../lib/probate-leads-api';
+import { fetchMyPublishedDeals, type PublishedDeal } from '../lib/published-deals';
 import { downloadCsv, type CsvValue } from '../lib/data-export';
 
 interface DatasetState<T> {
@@ -140,11 +143,30 @@ function probateRow(lead: ProbateLeadRow): CsvValue[] {
   ];
 }
 
+const DEAL_HEADERS = [
+  'City', 'State', 'ZIP', 'County', 'Property type', 'Beds',
+  'Baths', 'Sq ft', 'Year built', 'Lot size', 'Condition',
+  'Occupancy', 'Strategy', 'Asking price', 'ARV low', 'ARV high',
+  'Repair estimate', 'Status', 'Published', 'Close by',
+  'Highlights', 'Notes', 'Created', 'Last updated',
+];
+
+function dealRow(d: PublishedDeal): CsvValue[] {
+  return [
+    d.city, d.state, d.zip, d.county, d.property_type, d.beds,
+    d.baths, d.sqft, d.year_built, d.lot_size, d.condition,
+    d.occupancy, d.strategy, d.asking_price, d.arv_low, d.arv_high,
+    d.repair_estimate, d.status || 'Active', d.published,
+    d.close_by, d.highlights, d.notes, d.created_at, d.updated_at,
+  ];
+}
+
 export default function DataExport({ userId }: { userId: string }) {
   const [offers, setOffers] = useState<DatasetState<AcquisitionOffer>>(LOADING);
   const [buyers, setBuyers] = useState<DatasetState<CashBuyerRow>>(LOADING);
   const [buyBox, setBuyBox] = useState<DatasetState<BuyBox>>(LOADING);
   const [probate, setProbate] = useState<DatasetState<ProbateLeadRow>>(LOADING);
+  const [deals, setDeals] = useState<DatasetState<PublishedDeal>>(LOADING);
 
   useEffect(() => {
     if (!userId) return;
@@ -173,6 +195,12 @@ export default function DataExport({ userId }: { userId: string }) {
         if (!cancelled) setProbate({ status: 'ready', rows });
       } catch {
         if (!cancelled) setProbate({ status: 'error', rows: [] });
+      }
+      try {
+        const rows = (await fetchMyPublishedDeals(userId)) || [];
+        if (!cancelled) setDeals({ status: 'ready', rows });
+      } catch {
+        if (!cancelled) setDeals({ status: 'error', rows: [] });
       }
     })();
     return () => {
@@ -273,11 +301,16 @@ export default function DataExport({ userId }: { userId: string }) {
       <div style={rowStyle}>
         <div>
           <p style={labelStyle}>Published deals</p>
-          <p style={subStyle}>
-            Not in this export yet — there is no owner-only deals download in this version,
-            and the public marketplace list is not your records file.
-          </p>
+          <p style={subStyle}>{countLine(deals, 'No published deals yet — nothing to export', 'deal')}</p>
         </div>
+        <button
+          type="button"
+          style={buttonStyle(canDownload(deals))}
+          disabled={!canDownload(deals)}
+          onClick={() => downloadCsv('published-deals', DEAL_HEADERS, deals.rows.map(dealRow))}
+        >
+          Download CSV
+        </button>
       </div>
     </section>
   );
