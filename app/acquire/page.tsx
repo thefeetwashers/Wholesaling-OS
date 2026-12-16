@@ -46,6 +46,8 @@ import {
   type AcquisitionStatus,
 } from '../../lib/acquisition-offers';
 import FindBuyersPanel from '../../components/FindBuyersPanel';
+import OfferDocuments from '../../components/OfferDocuments';
+import { buyerTotal, money as dealMoney } from '../../lib/deal-pricing';
 import RealtorForeclosureDesk, { type AcquirePrefill } from '../../components/RealtorForeclosureDesk';
 import ListingSourcesDesk from '../../components/ListingSourcesDesk';
 
@@ -80,6 +82,7 @@ export default function AcquirePage() {
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [docsId, setDocsId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [statusBusyId, setStatusBusyId] = useState<string | null>(null);
   const formRef = useRef<HTMLFormElement | null>(null);
@@ -458,6 +461,8 @@ export default function AcquirePage() {
               {offers.map((o) => {
                 const status = (o.status || 'draft') as AcquisitionStatus;
                 const expanded = expandedId === o.id;
+                const docsOpen = docsId === o.id;
+                const endTotal = buyerTotal(o);
                 return (
                   <div key={o.id} style={{ background: '#fff', color: '#0f172a', border: '1px solid #e2e8f0', borderRadius: 10, padding: 14 }}>
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
@@ -478,6 +483,11 @@ export default function AcquirePage() {
                       {money(o.repairs_estimate)} · Your target fee {money(o.target_assignment_fee)}
                       {o.lead_name ? ` · Lead: ${o.lead_name}` : ''}
                       {o.realtor_name ? ` · Realtor: ${o.realtor_name}` : ''}
+                    </p>
+                    <p style={{ fontSize: 13, color: '#475569', margin: '4px 0 0' }}>
+                      Contract price: {dealMoney(o.offer_amount) ?? 'not typed yet'} · Assignment fee:{' '}
+                      {dealMoney(o.target_assignment_fee) ?? 'not typed yet'} · End buyer pays:{' '}
+                      {endTotal != null ? dealMoney(endTotal) : 'not typed yet'}
                     </p>
                     {o.notes && <p style={{ fontSize: 13, color: '#475569', margin: '4px 0 0' }}>{o.notes}</p>}
                     {o.listing_url && (
@@ -510,6 +520,13 @@ export default function AcquirePage() {
                       >
                         {expanded ? 'Hide buyers & funds' : 'Find buyers & funds'}
                       </button>
+                      <button
+                        type="button"
+                        onClick={() => setDocsId(docsOpen ? null : o.id || null)}
+                        style={{ padding: '7px 12px', borderRadius: 8, border: '1px solid #0f172a', background: docsOpen ? '#0f172a' : '#fff', color: docsOpen ? '#fff' : '#0f172a', fontWeight: 700, cursor: 'pointer', fontSize: 13 }}
+                      >
+                        {docsOpen ? 'Hide papers' : 'Under Contract Kit'}
+                      </button>
                       {confirmDeleteId === o.id ? (
                         <>
                           <span style={{ fontSize: 12.5, color: '#b91c1c' }}>Delete this offer?</span>
@@ -541,6 +558,7 @@ export default function AcquirePage() {
                     {expanded && userId && (
                       <FindBuyersPanel offer={o} userId={userId} onOfferUpdated={replaceOffer} />
                     )}
+                    {docsOpen && userId && <OfferDocuments offer={o} userId={userId} />}
                   </div>
                 );
               })}

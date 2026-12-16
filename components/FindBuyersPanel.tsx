@@ -39,6 +39,7 @@ import { supabase, supabaseConfigured } from '../lib/supabase';
 import { findMatchingBuyers, type BuyBoxForMatching } from '../lib/match-buy-box';
 import { BUYER_TYPES, buyerTypeLabel, normalizeBuyerType, type BuyerType } from '../lib/buyer-types';
 import { invokeMatchAlert } from '../lib/match-alerts';
+import { buyerTotal, money as dealMoney } from '../lib/deal-pricing';
 import { linkAcquisitionOfferDeal, type AcquisitionOffer } from '../lib/acquisition-offers';
 
 const money = (n: number | null | undefined): string =>
@@ -160,6 +161,9 @@ export default function FindBuyersPanel({
   const shown =
     typeFilter === 'all' ? all : all.filter((b) => normalizeBuyerType(b.buyer_type) === typeFilter);
   const countFor = (t: BuyerType) => all.filter((b) => normalizeBuyerType(b.buyer_type) === t).length;
+  // Slice 151 — the full end-buyer price for this offer, from
+  // the offer's own typed numbers only (null until both exist).
+  const endBuyerTotal = buyerTotal(offer);
 
   const chip = (active: boolean): React.CSSProperties => ({
     padding: '5px 11px',
@@ -181,6 +185,15 @@ export default function FindBuyersPanel({
         published a buy box — your private Cash Buyers CRM fund contacts are never listed or contacted from this
         panel, and funds are never blasted.
       </p>
+
+      {sendable && (
+        <p style={{ fontSize: 13, color: '#0f172a', background: '#ecfdf5', border: '1px solid #a7f3d0', borderRadius: 8, padding: '8px 10px', margin: '0 0 10px' }}>
+          <strong>Full buyer price for this offer:</strong> Contract price:{' '}
+          {dealMoney(offer.offer_amount) ?? 'not typed yet'} · Assignment fee:{' '}
+          {dealMoney(offer.target_assignment_fee) ?? 'not typed yet'} · End buyer pays:{' '}
+          {endBuyerTotal != null ? dealMoney(endBuyerTotal) : 'not typed yet'}
+        </p>
+      )}
 
       {loading ? (
         <p style={{ fontSize: 13, color: '#475569' }}>Checking published buy boxes…</p>
