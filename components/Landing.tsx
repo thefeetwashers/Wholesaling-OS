@@ -235,6 +235,7 @@ export function LandingFooter({ userId }: { userId?: string | null }) {
           <strong style={{ color: '#fff' }}>The platform</strong>
           <a href="#signin" style={link}>Create your account</a>
           <a href="#signin" style={link}>Sign in</a>
+          <a href="/funding" style={link}>Apply for Funding — business owners &amp; investors</a>
           <span style={{ color: '#94a3b8' }}>90 days free · then $150/mo · buyers, sellers, title &amp; lenders free</span>
           <span style={{ color: '#94a3b8' }}>Questions: thefeetwashers@gmail.com</span>
           <a

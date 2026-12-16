@@ -157,6 +157,10 @@ export default function Escrow({ userId }: { userId: string | null }) {
           onSubmitted={() => setShowFunding(false)}
         />
       )}
+      <p style={{ fontSize: 12.5, color: '#94a3b8' }}>
+        Business owners applying for funding on their own property use the same request form
+        from the front door: <a href="/funding" style={{ color: '#7dd3fc' }}>Apply for Funding</a>.
+      </p>
       <ol>
         {MILESTONES.map((m, i) => (
           <li key={m} style={{ opacity: i <= step ? 1 : 0.5 }}>
