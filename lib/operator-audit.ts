@@ -59,6 +59,8 @@ export const OPERATOR_ACTION_LABELS: Record<string, string> = {
   saas_plan_status: 'Changed a subscription plan status',
   payout_recorded: 'Recorded a payout payment',
   payout_voided: 'Voided a payout record',
+  scout_lead_status: 'Moved a scout lead status',
+  scout_lead_w9: 'Changed a scout lead W-9 flag',
 };
 
 export async function logOperatorAction(input: {

@@ -1,4 +1,5 @@
 import { supabase, supabaseConfigured } from './supabase';
+import { logOperatorAction } from './operator-audit';
 
 // Slice 122 — Mobile "Drive-for-Dollars" Scout Portal data layer.
 // A scout snaps a photo of a vacant or distressed property; a
@@ -178,12 +179,51 @@ export async function claimScoutLead(leadId: string, userId: string): Promise<vo
 }
 
 // The claiming wholesaler (or operator) advances the status. The
-// $1,000 is earned only at 'closed_paid_1000', which the operator
-// marks when the money is paid at the closing table.
-export async function setScoutLeadStatus(leadId: string, status: ScoutLeadStatus): Promise<void> {
+// $1,000 is earned only at 'closed_paid_1000', marked when the
+// money is actually paid at the closing table. The RLS policy
+// "claiming wholesaler advances scout lead" pins the update to
+// the claiming wholesaler with NO status restriction, and the
+// "operator manages scout leads" policy lets the operator update
+// any lead — so the database allows BOTH the claimer and the
+// operator to set the closing status; the only database gate on
+// it is the Slice 130 W-9 CHECK. (Before Slice 169 the UI offered
+// the closing step to the operator only, on the operator's own
+// claimed list — a UI dead end for third-party claims, SCO-1.)
+// Verified write: the update selects its own row back, so a
+// refused save (RLS, the W-9 CHECK, missing migration) throws
+// instead of looking saved — the same pattern setScoutLeadW9
+// already uses below.
+// Slice 169 / OPR-3 — when the OPERATOR performs the move, pass
+// operatorUserId (or null to resolve it from the session) and the
+// move is written to the Slice 166 audit log AFTER it succeeds.
+// Claimer calls pass nothing and are not operator-logged: the
+// log is the operator's trail.
+export async function setScoutLeadStatus(
+  leadId: string,
+  status: ScoutLeadStatus,
+  operatorUserId?: string | null
+): Promise<void> {
   const client = requireSupabase();
-  const { error } = await client.from('scout_leads').update({ status }).eq('id', leadId);
+  const { data, error } = await client
+    .from('scout_leads')
+    .update({ status })
+    .eq('id', leadId)
+    .select('id');
   if (error) throw error;
+  if (!data || data.length === 0) {
+    throw new Error(
+      'The status did not save — the lead may not be yours to update, or it no longer exists.'
+    );
+  }
+  if (operatorUserId !== undefined) {
+    await logOperatorAction({
+      action: 'scout_lead_status',
+      targetType: 'scout_lead',
+      targetId: leadId,
+      detail: { status },
+      operatorUserId: operatorUserId ?? undefined,
+    });
+  }
 }
 
 // Slice 130 — W-9 gate. The claiming wholesaler (or operator) ticks
@@ -194,7 +234,11 @@ export async function setScoutLeadStatus(leadId: string, status: ScoutLeadStatus
 // flag is the gate, not a note. Verified write: the update selects
 // its own row back, so a refused save (RLS, missing migration)
 // throws instead of looking saved. Unchecking clears the stamp.
-export async function setScoutLeadW9(leadId: string, received: boolean): Promise<void> {
+export async function setScoutLeadW9(
+  leadId: string,
+  received: boolean,
+  operatorUserId?: string | null
+): Promise<void> {
   const client = requireSupabase();
   const { data, error } = await client
     .from('scout_leads')
@@ -209,6 +253,19 @@ export async function setScoutLeadW9(leadId: string, received: boolean): Promise
     throw new Error(
       'The W-9 flag did not save — the lead may not be yours to update, or the Slice 130 migration has not been applied yet.'
     );
+  }
+  // Slice 169 / OPR-3 — an operator W-9 tick is written to the
+  // Slice 166 audit log after it succeeds (same operatorUserId
+  // convention as setScoutLeadStatus); claimer ticks pass
+  // nothing and are not operator-logged.
+  if (operatorUserId !== undefined) {
+    await logOperatorAction({
+      action: 'scout_lead_w9',
+      targetType: 'scout_lead',
+      targetId: leadId,
+      detail: { w9_received: received },
+      operatorUserId: operatorUserId ?? undefined,
+    });
   }
 }
 

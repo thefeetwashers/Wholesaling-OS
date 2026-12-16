@@ -19,7 +19,7 @@ import { loadMyProfile, loadSellerPageSettings } from '../lib/portals';
 import { US_STATES } from '../lib/funding';
 import { buildScoutFinderFeeAgreement, SCOUT_FINDER_MERGE_TAGS, ATTORNEY_REVIEW_BANNER } from '../lib/contracts';
 import ReferrerPortal from './ReferrerPortal';
-import { loadPayoutRecords, scoutReadiness, type PayoutRecord } from '../lib/payouts';
+import { loadPayoutRecords, scoutReadiness, PAYOUT_METHOD_LABELS, type PayoutRecord } from '../lib/payouts';
 
 type DistressTag = (typeof DISTRESS_TAGS)[number]['value'];
 
@@ -215,6 +215,15 @@ function ScoutAgreementForm({
           >
             Print / save as PDF
           </button>
+          {/* Slice 169 (SCO-3) — signing happens on paper; say
+              plainly what to do with the signed copy. There is no
+              signed-copy upload in the platform today, so the
+              instruction must not imply one exists. */}
+          <p style={{ fontSize: 12, color: '#475569', margin: '8px 0 0' }}>
+            After both parties sign: keep your signed copy — it is your proof of this agreement. There is no signed-copy
+            upload here; the platform&apos;s record of the agreement is the scout&apos;s account and this portal, so hold
+            on to the signed paper or PDF yourself.
+          </p>
           <p style={{ fontSize: 12, color: '#64748b', margin: '8px 0 0' }}>{ATTORNEY_REVIEW_BANNER}</p>
         </div>
       )}
@@ -398,6 +407,20 @@ function MyScoutLeads({ userId, myEmail, myCompany, refreshKey }: { userId: stri
       .catch((e: any) => {
         if (live) setErr(e?.message || 'Could not load your submissions.');
       });
+    // Slice 169 (SCO-2) — the scout's own payout records. The
+    // Slice 167 SELECT policy ("payout visible to operator scout
+    // and claimer") already lets a scout read the rows where they
+    // are the payee; until this slice no scout-facing surface
+    // loaded them, so a recorded $1,000 was invisible to the
+    // person it was paid to. A failed load (table not migrated
+    // yet) leaves the honest empty state, never a fake number.
+    loadPayoutRecords()
+      .then((rows) => {
+        if (live) setPayouts(rows);
+      })
+      .catch(() => {
+        if (live) setPayouts([]);
+      });
     return () => {
       live = false;
     };
@@ -411,6 +434,41 @@ function MyScoutLeads({ userId, myEmail, myCompany, refreshKey }: { userId: stri
       </p>
     );
   }
+  // Slice 169 (SCO-2) — the scout's own money view for one lead:
+  // their W-9 state in plain words and every payout record the
+  // operator has recorded for the lead (a voided record is shown
+  // as voided — it does not count as paid). Payments themselves
+  // are made outside the platform; this is the record of them.
+  const moneyBlock = (l: ScoutLead) => {
+    const mine = payouts.filter((p) => !!p.scout_lead_id && p.scout_lead_id === l.id);
+    const paidDate = (d: string) => {
+      const parsed = new Date(`${d}T12:00:00`);
+      return Number.isNaN(parsed.getTime()) ? d : parsed.toLocaleDateString();
+    };
+    return (
+      <div style={{ marginTop: 8, borderTop: '1px dashed #e2e8f0', paddingTop: 8 }}>
+        <p style={{ fontSize: 13, margin: '0 0 4px' }}>
+          {l.w9_received
+            ? 'W-9 received — your W-9 is on file.'
+            : `W-9 not received yet — your ${fmt(Number(l.payout_amount ?? SCOUT_PAYOUT))} cannot be paid until it is. Give your completed IRS Form W-9 to the wholesaler who claimed this lead; the box is ticked here when it is on file.`}
+        </p>
+        {mine.length === 0 ? (
+          <p style={{ fontSize: 13, color: '#475569', margin: 0 }}>
+            No payment recorded yet. Payments are made outside this platform, and when the operator records one made to
+            you, it shows here with its amount, date, and method.
+          </p>
+        ) : (
+          mine.map((p) => (
+            <p key={p.id} style={{ fontSize: 13, color: '#334155', margin: '2px 0' }}>
+              {p.status === 'voided'
+                ? `A payment record of ${fmt(Number(p.amount || 0))} dated ${paidDate(p.paid_on)} was voided${p.void_reason ? ` — ${p.void_reason}` : ''}. It does not count as paid.`
+                : `Payment recorded: ${fmt(Number(p.amount || 0))} on ${paidDate(p.paid_on)} by ${PAYOUT_METHOD_LABELS[p.method] || p.method}${p.reference_note ? ` — ${p.reference_note}` : ''}.`}
+            </p>
+          ))
+        )}
+      </div>
+    );
+  };
   return (
     <div style={{ marginTop: 10 }}>
       <h3 style={{ margin: '0 0 4px', fontSize: 16 }}>My submitted properties</h3>
@@ -432,6 +490,7 @@ function MyScoutLeads({ userId, myEmail, myCompany, refreshKey }: { userId: stri
           <p style={{ fontSize: 12, color: '#64748b', margin: '4px 0 0' }}>
             Submitted {l.created_at ? new Date(l.created_at).toLocaleString() : ''} · Payout if it closes and funds: {fmt(Number(l.payout_amount ?? SCOUT_PAYOUT))}
           </p>
+          {moneyBlock(l)}
           {l.status !== 'submitted' ? (
             <>
               <button
@@ -593,7 +652,10 @@ export function MyClaimedLeads({
       return;
     }
     try {
-      await setScoutLeadStatus(lead.id!, status);
+      // Slice 169 — when the operator acts from this list, the
+      // move is written to the Slice 166 audit log (OPR-3);
+      // claimer moves pass nothing and are not operator-logged.
+      await setScoutLeadStatus(lead.id!, status, isOperator ? userId : undefined);
       load();
     } catch (e: any) {
       setErr(e?.message || 'Status update failed.');
@@ -603,7 +665,7 @@ export function MyClaimedLeads({
   const toggleW9 = async (lead: ScoutLead, received: boolean) => {
     setErr('');
     try {
-      await setScoutLeadW9(lead.id!, received);
+      await setScoutLeadW9(lead.id!, received, isOperator ? userId : undefined);
       load();
     } catch (e: any) {
       setErr(e?.message || 'W-9 flag did not save.');
@@ -622,7 +684,17 @@ export function MyClaimedLeads({
     const opts: { value: ScoutLeadStatus; label: string }[] = [];
     if (l.status === 'claimed_reviewing') opts.push({ value: 'under_contract', label: 'Mark Under Contract' });
     if (l.status === 'under_contract') opts.push({ value: 'in_escrow', label: 'Mark In Escrow' });
-    if (l.status === 'in_escrow' && isOperator) opts.push({ value: 'closed_paid_1000', label: 'Mark Closed — $1,000 Paid' });
+    // Slice 169 (SCO-1) — the closing step is offered to the
+    // claimer too, not only the operator: the database's
+    // "claiming wholesaler advances scout lead" policy never
+    // restricted the status, so the old operator-only gate here
+    // was a UI dead end (a third-party-claimed lead could never
+    // be marked closed from any surface). The Slice 130 W-9
+    // CHECK in the database still refuses the mark until the
+    // scout's W-9 is on file — advance() says so first, and the
+    // operator can also carry any lead to closing from the
+    // Operator Scout Desk in Operator Stats.
+    if (l.status === 'in_escrow') opts.push({ value: 'closed_paid_1000', label: 'Mark Closed — $1,000 Paid' });
     if (l.status !== 'passed' && l.status !== 'closed_paid_1000') opts.push({ value: 'passed', label: 'Pass on this lead' });
     return opts;
   };
@@ -664,9 +736,10 @@ export function MyClaimedLeads({
               {agreementFor === l.id ? 'Hide agreement' : "Generate Scout Finder's Fee Agreement"}
             </button>
           </div>
-          {l.status === 'in_escrow' && !isOperator && (
+          {l.status === 'in_escrow' && (
             <p style={{ fontSize: 12, color: '#64748b', margin: '8px 0 0' }}>
-              &quot;Closed — $1,000 Paid&quot; is marked by the operator when the money is paid at the closing table.
+              Mark &quot;Closed — $1,000 Paid&quot; only when the money has actually been paid at the closing table.
+              You can mark it here, and the operator can also mark it from the Operator Scout Desk.
             </p>
           )}
           {/* Slice 130 — W-9 gate. The checkbox is ticked by the

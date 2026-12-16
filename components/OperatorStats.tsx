@@ -28,6 +28,7 @@ import {
 } from '../lib/problem-reports';
 import ManagedDispoRequests from './ManagedDispoRequests';
 import OperatorAuditLog from './OperatorAuditLog';
+import OperatorScoutDesk from './OperatorScoutDesk';
 import PayoutsDesk from './PayoutsDesk';
 import ProofOfFundsReview from './ProofOfFundsReview';
 
@@ -330,6 +331,9 @@ export default function OperatorStats({ userEmail }: { userEmail: string | null 
 
       <h4 style={{ marginTop: 20 }}>Proof-of-funds verification</h4>
       <ProofOfFundsReview />
+
+      <h4 style={{ marginTop: 20 }}>Scout leads</h4>
+      <OperatorScoutDesk />
 
       <h4 style={{ marginTop: 20 }}>Payouts &amp; W-9</h4>
       <PayoutsDesk />
