@@ -17,6 +17,7 @@ import Counties from '../components/Counties';
 import AuctionDirectory from '../components/AuctionDirectory';
 import DashboardBand from '../components/DashboardBand';
 import CommandCenter from '../components/CommandCenter';
+import DealFlow from '../components/DealFlow';
 import Sprint from '../components/Sprint';
 import DealRadar from '../components/DealRadar';
 import AuctionFeed from '../components/AuctionFeed';
@@ -423,7 +424,7 @@ export default function Home() {
 
   return (
     <div>
-      <p className="ws-buildtag">WholesalingOS — Production Build, Slice 151</p>
+      <p className="ws-buildtag">WholesalingOS — Production Build, Slice 152</p>
       {/* Slice 132, Part 5 — landing nav. Join goes to /join; Sign in
           goes to #signin, exactly the way the app already reaches
           sign-in (the AuthPanel lives in the #signin block below,
@@ -521,6 +522,13 @@ export default function Home() {
                     stats strip. Everything below is unchanged: every
                     existing view, role gate, and data flow still runs
                     in the same order. */}
+                {/* Slice 152 — the Deal Flow Command Center strip at
+                    the very top of the dashboard: the whole pipeline
+                    (Find → Offer → Under Contract → Buyers → Assigned
+                    → Closed/Paid) counted from the wholesaler's own
+                    rows, with the one next step. Additive only —
+                    everything below is unchanged. */}
+                {role === 'wholesaler' && userId && <DealFlow userId={userId} />}
                 <section style={{ background: 'linear-gradient(135deg, #064e3b 0%, #0b2e26 55%, #0b1220 100%)', border: '1px solid rgba(16,185,129,0.35)', borderRadius: 14, padding: '18px 20px' }}>
                   <h2 style={{ margin: '0 0 4px', fontSize: 20 }}>Your dashboard</h2>
                   <p style={{ fontSize: 13.5, color: '#cbd5e1', margin: 0, maxWidth: 720 }}>Your office at a glance — your portal below, your pipeline, and the marketplace in one place.</p>

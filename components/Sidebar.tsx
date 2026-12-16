@@ -95,6 +95,15 @@ export default function Sidebar({
         </button>
         {marketOpen && (
           <div style={{ paddingLeft: 12 }}>
+            {/* Slice 152 — Deal Flow first: it lands on the
+                dashboard, where the Deal Flow Command Center strip
+                sits at the top. Reached with onView('dashboard')
+                exactly the way Buyer Networks below reaches the
+                Cash Buyers view — no new route invented. */}
+            <button className="ws-side-item" onClick={() => onView('dashboard')}>
+              <span className="ws-side-ico">🧭</span>
+              Deal Flow
+            </button>
             <a className="ws-side-item" style={{ textDecoration: 'none' }} href="/deals">
               <span className="ws-side-ico">🏠</span>
               Off-Market Deals
