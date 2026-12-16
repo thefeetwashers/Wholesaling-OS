@@ -66,6 +66,12 @@ export default function FundingPage() {
   const [userId, setUserId] = useState<string | null>(null);
   const [authChecked, setAuthChecked] = useState(false);
   const [applyType, setApplyType] = useState<FundingType | null>(null);
+  // Slice 170 (LEN-5): after a submission the modal hands its final
+  // success message up, and this page keeps showing it as a
+  // confirmation banner — the message itself names the tracking
+  // surface ("Contracts & Closing" in the sidebar menu), so the
+  // applicant leaves this page knowing where the request lives.
+  const [submittedMsg, setSubmittedMsg] = useState('');
 
   useEffect(() => {
     if (!supabaseConfigured || !supabase) {
@@ -170,8 +176,14 @@ export default function FundingPage() {
           userId={userId}
           prefill={{ financingType: applyType }}
           onClose={() => setApplyType(null)}
-          onSubmitted={() => {}}
+          onSubmitted={(result) => setSubmittedMsg(result.message)}
         />
+      )}
+
+      {submittedMsg && (
+        <p style={{ fontSize: 13.5, background: '#064e3b', border: '1px solid #059669', borderRadius: 8, padding: '10px 14px', marginTop: 16 }}>
+          {submittedMsg}
+        </p>
       )}
 
       <h2 style={{ marginTop: 26 }}>How it works</h2>

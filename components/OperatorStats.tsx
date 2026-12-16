@@ -26,6 +26,7 @@ import {
   type ProblemReport,
   type ProblemStatus,
 } from '../lib/problem-reports';
+import LenderVerification from './LenderVerification';
 import ManagedDispoRequests from './ManagedDispoRequests';
 import OperatorAuditLog from './OperatorAuditLog';
 import OperatorScoutDesk from './OperatorScoutDesk';
@@ -331,6 +332,14 @@ export default function OperatorStats({ userEmail }: { userEmail: string | null 
 
       <h4 style={{ marginTop: 20 }}>Proof-of-funds verification</h4>
       <ProofOfFundsReview />
+
+      {/* Slice 170 (LEN-4) — the lender-verification queue, on the
+          operator's own desk instead of only inside the lender-role
+          desk. The component reuses lib/funding.ts's
+          loadAllLenderBoxesForOperator + setLenderVerified (which
+          audit-logs), and leads with the waiting count. */}
+      <h4 style={{ marginTop: 20 }}>Lender verification</h4>
+      <LenderVerification operatorEmail={userEmail} />
 
       <h4 style={{ marginTop: 20 }}>Scout leads</h4>
       <OperatorScoutDesk />

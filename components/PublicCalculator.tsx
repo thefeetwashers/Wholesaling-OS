@@ -154,7 +154,7 @@ export default function PublicCalculator({ userId, onOpenJvRoom }: { userId?: st
           userId={userId}
           prefill={{ financingType: 'dscr', purchasePrice: num(price), monthlyRent: num(rent) }}
           onClose={() => setShowFunding(false)}
-          onSubmitted={() => setShowFunding(false)}
+          onSubmitted={(result) => { setShowFunding(false); setFundingNote(result.message); }}
         />
       )}
       {showBid && userId && (

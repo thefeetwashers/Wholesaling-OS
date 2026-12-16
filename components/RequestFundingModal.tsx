@@ -20,6 +20,14 @@ import {
 // operator; fix-and-flip, DSCR, and bridge go to the ISO network of
 // verified partner lenders. The packet contains only the fields
 // below — no leads, no seller contacts, no assignment fees.
+//
+// Slice 170 (LEN-5 + LEN-6): the success message names the tracking
+// surface by its exact sidebar label ("Contracts & Closing"), and
+// submit() now AWAITS the matched-lender count and hands the final
+// message to the parent through onSubmitted BEFORE the parent
+// unmounts this modal — the old fire-and-forget count promise lost
+// the count on every surface whose onSubmitted closed the modal
+// (Escrow, the analyzers, the public calculator).
 
 export interface FundingPrefill {
   financingType: FundingType;
@@ -42,7 +50,10 @@ export default function RequestFundingModal({
   userId: string;
   prefill: FundingPrefill;
   onClose: () => void;
-  onSubmitted?: () => void;
+  // Slice 170 (LEN-6): the parent receives the FINAL success
+  // message (matched-lender count included) so it can keep showing
+  // it after this modal unmounts.
+  onSubmitted?: (result: { message: string }) => void;
 }) {
   const [financingType, setFinancingType] = useState<FundingType>(prefill.financingType);
   const [borrowingEntity, setBorrowingEntity] = useState('');
@@ -96,27 +107,33 @@ export default function RequestFundingModal({
         title_company_name: titleCompany.trim() || null,
         title_officer_email: titleOfficerEmail.trim() || null,
       });
-      setMessage(
-        `Request submitted — routed ${track === 'direct_feet_washers' ? 'direct to The Feet Washers, Inc.' : 'to lenders the operator has marked verified in this platform in the ISO network'}. Status: submitted.`
-      );
-      // Slice 120, item 4: right after an ISO submission, tell the
-      // requester how many verified lenders cover this state and
-      // program — a count only, never names or contacts. Counted
-      // from the real lender boxes. Slice 163 (G-DATA-2): a failed
-      // count comes back null and is reported as could-not-be-counted,
-      // never as 0 lenders.
-      if (track !== 'direct_feet_washers') {
-        countMatchedLenders(propertyState, financingType)
-          .then((n) => {
-            setMessage(
-              n === null
-                ? 'Request submitted — routed to lenders the operator has marked verified in this platform in the ISO network. Status: submitted. The matched-lender count could not be counted.'
-                : `Request submitted — routed to lenders the operator has marked verified in this platform in the ISO network. Status: submitted. ${n} such lender(s) cover this state and program.`
-            );
-          })
-          .catch(() => {});
+      // Slice 170 (LEN-5): the success message names where the
+      // request lives from now on — the exact sidebar label of the
+      // tracking surface, "Contracts & Closing" (components/
+      // Sidebar.tsx), where the requester sees the request, its
+      // status, and its status history.
+      const trackingLine =
+        'To track it: sign in and open “Contracts & Closing” in the sidebar menu — your request, its status, and its status history are listed there.';
+      let finalMessage: string;
+      if (track === 'direct_feet_washers') {
+        finalMessage = `Request submitted — routed direct to The Feet Washers, Inc. Status: submitted. ${trackingLine}`;
+      } else {
+        // Slice 120, item 4: right after an ISO submission, tell the
+        // requester how many verified lenders cover this state and
+        // program — a count only, never names or contacts. Counted
+        // from the real lender boxes. Slice 163 (G-DATA-2): a failed
+        // count comes back null and is reported as
+        // could-not-be-counted, never as 0 lenders. Slice 170
+        // (LEN-6): the count is AWAITED here, so the message handed
+        // to the parent is final before any unmount can happen.
+        const n = await countMatchedLenders(propertyState, financingType).catch(() => null);
+        finalMessage =
+          n === null
+            ? `Request submitted — routed to lenders the operator has marked verified in this platform in the ISO network. Status: submitted. The matched-lender count could not be counted. ${trackingLine}`
+            : `Request submitted — routed to lenders the operator has marked verified in this platform in the ISO network. Status: submitted. ${n} such lender(s) cover this state and program. ${trackingLine}`;
       }
-      onSubmitted?.();
+      setMessage(finalMessage);
+      onSubmitted?.({ message: finalMessage });
     } catch (e) {
       setMessage(e instanceof Error ? e.message : 'Submission failed — nothing was sent.');
     } finally {

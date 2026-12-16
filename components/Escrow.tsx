@@ -96,6 +96,11 @@ export default function Escrow({ userId }: { userId: string | null }) {
   const [deadline, setDeadline] = useState('');
   const [step, setStep] = useState(0);
   const [showFunding, setShowFunding] = useState(false);
+  // Slice 170 (LEN-6): the funding modal's final success message
+  // (matched-lender count included) is handed up on submit and
+  // shown here, in the Escrow surface, after the modal closes —
+  // before this slice the message died with the modal's unmount.
+  const [fundingResult, setFundingResult] = useState('');
   const net = num(price) + num(fee) - num(referral);
   const selectedDeal = deals.find((d) => d.id === dealId);
   const selectedDocs = (selectedDeal?.documents || {}) as { property_address?: string; state?: string };
@@ -154,8 +159,11 @@ export default function Escrow({ userId }: { userId: string | null }) {
             purchasePrice: price === '' ? undefined : num(price),
           }}
           onClose={() => setShowFunding(false)}
-          onSubmitted={() => setShowFunding(false)}
+          onSubmitted={(result) => { setShowFunding(false); setFundingResult(result.message); }}
         />
+      )}
+      {fundingResult && (
+        <p style={{ fontSize: 13, background: '#064e3b', border: '1px solid #059669', borderRadius: 8, padding: '8px 12px' }}>{fundingResult}</p>
       )}
       <p style={{ fontSize: 12.5, color: '#94a3b8' }}>
         Business owners applying for funding on their own property use the same request form

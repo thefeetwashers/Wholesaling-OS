@@ -28,10 +28,17 @@ export const DISTRESS_TAGS = [
   // watch, and the Pipeline Board tabs/badges in
   // lib/lead-board.ts, which builds its tabs FROM this list),
   // so the Eviction tab and badge exist by this entry alone —
-  // no per-consumer copy. No CHECK constraint on any distress
-  // tag column exists in the committed migrations (leads
-  // .distress_tag was added as plain text by migration
-  // 20261115120000), so no migration is needed for the tag.
+  // no per-consumer copy. Slice 162 believed no migration was
+  // needed because no CHECK exists in the COMMITTED migrations
+  // (leads.distress_tag was added as plain text by migration
+  // 20261115120000) — but the Dec 16, 2026 live readout proved
+  // the LIVE database carries a CHECK on lead_distress_tags
+  // (lead_distress_tags_tag_check, the original ten keys only),
+  // so saving an eviction tag through the picker was rejected
+  // live. Slice 170's migration 20261216170000 widens that
+  // CHECK with 'eviction' (the ten live values preserved
+  // exactly); until it is applied, an eviction-tag save fails
+  // with the database's own error — nothing is faked.
   { key: 'eviction', label: 'Eviction' },
 ] as const;
 

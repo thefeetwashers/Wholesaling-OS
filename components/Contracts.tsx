@@ -85,8 +85,10 @@ export default function Contracts({ userId, userEmail }: { userId: string | null
     if (userId && supabaseConfigured) {
       loadDeals(userId).then((rows) => { if (rows) { setDeals(rows); setMode('synced'); } }).catch(() => {});
       // Transactional funding packets: the operator sees every direct-track
-      // packet; anyone else sees only their own direct-track requests.
-      // ISO-network packets never appear here — they belong to the lenders.
+      // packet; anyone else sees only their own direct-track requests in
+      // this list. The requester's own ISO-network packets load into
+      // myIsoRequests below and render in their own section (Slice 170,
+      // LEN-1) — they never join this direct-track list.
       if (isOperator) {
         loadDirectFundingRequests().then((rows) => setFundingRequests(rows)).catch(() => {});
       } else {
@@ -445,34 +447,48 @@ export default function Contracts({ userId, userEmail }: { userId: string | null
               </p>
             </div>
           )}
-          {/* Slice 120, item 4 — the requester's own ISO-network packets:
-              status, matched-lender COUNT only (never names or contacts),
-              the fee-received badge, and the status history. */}
-          {!isOperator && myIsoRequests.length > 0 && (
-            <div style={{ marginTop: 16 }}>
-              <h4 style={{ margin: '0 0 4px' }}>My ISO-network funding requests</h4>
-              <p style={{ fontSize: 12.5, color: '#94a3b8', margin: '0 0 8px' }}>
-                Lenders the operator has marked verified in this platform can open this packet in
-                their lender dashboard. The count below is how many such lenders cover this state
-                and program — their names, companies, and criteria are never shown to you.
-              </p>
-              <ul style={{ fontSize: 13 }}>
-                {myIsoRequests.map((r) => (
-                  <li key={r.id} style={{ marginBottom: 10 }}>
-                    <strong>{r.property_address || 'Property address not given'}</strong> · {r.financing_type} · {r.property_state || '—'} · status: {r.status}
-                    <br />
-                    {r.id && matchedCounts[r.id] === undefined
-                      ? 'Counting lenders the operator has marked verified in this platform that cover this state and program…'
-                      : r.id && matchedCounts[r.id] === null
-                        ? 'The matched-lender count could not be counted — try refreshing.'
-                        : `${matchedCounts[r.id as string]} lender(s) the operator has marked verified in this platform cover this state and program.`}
-                    {feeReceivedBadge(r) && <><br /><span>{feeReceivedBadge(r)}</span></>}
-                    {r.id && <FundingHistoryList requestId={r.id} />}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
+        </section>
+      )}
+      {/* Slice 170 (LEN-1) — the requester's own ISO-network packets
+          get their OWN section, gated on the ISO list itself. Until
+          this slice this block was nested inside the direct-track
+          section above, whose gate is (isOperator ||
+          fundingRequests.length > 0) with fundingRequests holding
+          direct-track rows only — so a requester whose only requests
+          are ISO (the normal /funding fix-and-flip / DSCR / bridge
+          applicant) never saw their own requests, statuses, or
+          history at all, while a matched lender could move the
+          packet. RLS always allowed the read: the policy
+          "requester manages own funding requests" (migration
+          20261115090000) is requester_id = auth.uid() with no
+          routing_track restriction, and loadMyFundingRequests
+          already returns both tracks. Slice 120, item 4 content is
+          unchanged: status, matched-lender COUNT only (never names
+          or contacts), the fee-received badge, and the status
+          history. */}
+      {!isOperator && myIsoRequests.length > 0 && (
+        <section style={{ background: '#0f172a', padding: 16, borderRadius: 10, marginTop: 16 }}>
+          <h3 style={{ marginTop: 0 }}>My ISO-network funding requests</h3>
+          <p style={{ fontSize: 12.5, color: '#94a3b8', margin: '0 0 8px' }}>
+            Lenders the operator has marked verified in this platform can open this packet in
+            their lender dashboard. The count below is how many such lenders cover this state
+            and program — their names, companies, and criteria are never shown to you.
+          </p>
+          <ul style={{ fontSize: 13 }}>
+            {myIsoRequests.map((r) => (
+              <li key={r.id} style={{ marginBottom: 10 }}>
+                <strong>{r.property_address || 'Property address not given'}</strong> · {r.financing_type} · {r.property_state || '—'} · status: {r.status}
+                <br />
+                {r.id && matchedCounts[r.id] === undefined
+                  ? 'Counting lenders the operator has marked verified in this platform that cover this state and program…'
+                  : r.id && matchedCounts[r.id] === null
+                    ? 'The matched-lender count could not be counted — try refreshing.'
+                    : `${matchedCounts[r.id as string]} lender(s) the operator has marked verified in this platform cover this state and program.`}
+                {feeReceivedBadge(r) && <><br /><span>{feeReceivedBadge(r)}</span></>}
+                {r.id && <FundingHistoryList requestId={r.id} />}
+              </li>
+            ))}
+          </ul>
         </section>
       )}
     </section>

@@ -104,7 +104,7 @@ export default function RentalAnalyzer({ userId }: { userId?: string | null }) {
           userId={userId}
           prefill={{ financingType: 'dscr', purchasePrice: inp.purchasePrice || undefined, monthlyRent: inp.monthlyRent || undefined }}
           onClose={() => setShowFunding(false)}
-          onSubmitted={() => setShowFunding(false)}
+          onSubmitted={(result) => { setShowFunding(false); setFundingNote(result.message); }}
         />
       )}
     </section>
