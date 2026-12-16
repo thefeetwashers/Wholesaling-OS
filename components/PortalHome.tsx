@@ -35,6 +35,11 @@ import {
   type OfferRow,
 } from '../lib/portals';
 import { supabase } from '../lib/supabase';
+import {
+  loadMyTitleCompanies,
+  updateMyTitleCompany,
+  type TitleCompanyAdminRow,
+} from '../lib/title-companies';
 import { buyerTier, completionRatePct, compareBuyerTierSummaries, type BuyerTierSummary } from '../lib/buyer-tiers';
 import { boxLiveness } from '../lib/match';
 import ScoutPortal, { ScoutClaimBoard, MyClaimedLeads } from './ScoutPortal';
@@ -1008,12 +1013,131 @@ function SellerPortal({ userId }: { userId: string }) {
   );
 }
 
+// Slice 171 — the claimed company's own listing editor (TIT-3).
+// The fields are exactly the ones public.title_companies holds
+// for a listing — the table has no contact-name or email
+// column, so the form invents neither. Saves go through
+// update_my_title_company(), which fences on portal_user =
+// auth.uid() and can never write listing_status: editing can
+// never approve, unlist, or re-list the company.
+function ClaimedListingEditor({ company, onSaved }: { company: TitleCompanyAdminRow; onSaved: () => void }) {
+  const [name, setName] = useState(company.name || '');
+  const [phone, setPhone] = useState(company.phone || '');
+  const [website, setWebsite] = useState(company.website || '');
+  const [statesText, setStatesText] = useState((company.states || []).join(', '));
+  const [assignmentFriendly, setAssignmentFriendly] = useState(!!company.assignment_friendly);
+  const [doubleCloseFriendly, setDoubleCloseFriendly] = useState(!!company.double_close_friendly);
+  const [notes, setNotes] = useState(company.notes || '');
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState('');
+
+  const statusLine =
+    company.listing_status === 'approved'
+      ? 'Status: Listed in the title directory.'
+      : company.listing_status === 'rejected'
+        ? 'Status: Not approved — this listing is not in the directory. You can still update your details; editing does not change the status.'
+        : 'Status: Waiting for review — this listing is not in the directory yet. You can still update your details; editing does not change the status.';
+
+  const save = async () => {
+    setNote('');
+    const states = Array.from(
+      new Set(
+        statesText
+          .split(/[\s,]+/)
+          .map((s) => s.trim().toUpperCase())
+          .filter((s) => s.length > 0),
+      ),
+    );
+    for (const s of states) {
+      if (!/^[A-Z]{2}$/.test(s)) {
+        setNote(`"${s}" is not a state code — enter states as 2-letter codes, separated by commas.`);
+        return;
+      }
+    }
+    const site = website.trim();
+    if (site && !/^https?:\/\//i.test(site)) {
+      setNote('Website must start with http:// or https://.');
+      return;
+    }
+    setBusy(true);
+    try {
+      await updateMyTitleCompany({
+        id: company.id,
+        name,
+        phone,
+        website: site || null,
+        states,
+        assignmentFriendly,
+        doubleCloseFriendly,
+        notes: notes.trim() || null,
+      });
+      setNote(
+        company.listing_status === 'approved'
+          ? 'Saved — your directory listing now shows these details.'
+          : 'Saved. Your status is unchanged — editing your details does not change whether the listing is approved.',
+      );
+      onSaved();
+    } catch (e) {
+      const raw = e instanceof Error ? e.message : 'The listing could not be saved.';
+      setNote(
+        /could not find the function|PGRST202/i.test(raw)
+          ? 'Listing edits are not set up on this deployment yet — try again later.'
+          : raw,
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const fieldStyle: React.CSSProperties = { width: '100%', maxWidth: 360, boxSizing: 'border-box', display: 'block', marginTop: 2 };
+  return (
+    <div style={{ border: '1px solid #cbd5e1', borderRadius: 8, padding: '10px 12px', margin: '10px 0' }}>
+      <p style={{ margin: '0 0 4px' }}><strong>Your listing — {company.name}</strong></p>
+      <p style={{ margin: '0 0 8px', color: '#475569' }}>{statusLine}</p>
+      <label style={{ display: 'block', marginBottom: 6 }}>
+        Company name
+        <input value={name} onChange={(e) => setName(e.target.value)} style={fieldStyle} />
+      </label>
+      <label style={{ display: 'block', marginBottom: 6 }}>
+        Contact phone
+        <input value={phone} onChange={(e) => setPhone(e.target.value)} style={fieldStyle} />
+      </label>
+      <label style={{ display: 'block', marginBottom: 6 }}>
+        Website
+        <input value={website} onChange={(e) => setWebsite(e.target.value)} style={fieldStyle} />
+      </label>
+      <label style={{ display: 'block', marginBottom: 6 }}>
+        States you serve (2-letter codes, separated by commas)
+        <input value={statesText} onChange={(e) => setStatesText(e.target.value)} style={fieldStyle} />
+      </label>
+      <label style={{ display: 'flex', gap: 6, alignItems: 'center', marginBottom: 4 }}>
+        <input type="checkbox" checked={assignmentFriendly} onChange={(e) => setAssignmentFriendly(e.target.checked)} />
+        We handle assignment contracts
+      </label>
+      <label style={{ display: 'flex', gap: 6, alignItems: 'center', marginBottom: 6 }}>
+        <input type="checkbox" checked={doubleCloseFriendly} onChange={(e) => setDoubleCloseFriendly(e.target.checked)} />
+        We handle double closings
+      </label>
+      <label style={{ display: 'block', marginBottom: 8 }}>
+        Notes (shown in the directory with your listing while it is approved)
+        <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={3} style={fieldStyle} />
+      </label>
+      <button onClick={save} disabled={busy}>{busy ? 'Saving…' : 'Save listing details'}</button>
+      {note && <p style={{ margin: '8px 0 0' }}>{note}</p>}
+    </div>
+  );
+}
+
 function TitlePortal({ userId }: { userId: string }) {
   const [link, setLink] = useState<TitleLink | null>(null);
+  const [myCompanies, setMyCompanies] = useState<TitleCompanyAdminRow[]>([]);
   const [claimId, setClaimId] = useState('');
   const [msg, setMsg] = useState('');
   const [milestones, setMilestones] = useState<Record<string, { milestone_name: string; logged_at: string }[]>>({});
-  const refresh = () => { loadTitleLink(userId).then(setLink).catch(() => setLink({ companies: [], files: [] })); };
+  const refresh = () => {
+    loadTitleLink(userId).then(setLink).catch(() => setLink({ companies: [], files: [] }));
+    loadMyTitleCompanies(userId).then(setMyCompanies).catch(() => setMyCompanies([]));
+  };
   useEffect(refresh, [userId]);
   return (
     <div>
@@ -1034,6 +1158,9 @@ function TitlePortal({ userId }: { userId: string }) {
       ) : (
         <div style={{ fontSize: 13 }}>
           <p>Linked company: {link.companies.map((c) => c.name).join(', ')}</p>
+          {myCompanies.map((c) => (
+            <ClaimedListingEditor key={c.id} company={c} onSaved={refresh} />
+          ))}
           {link.files.length === 0 ? (
             <p>No escrow files assigned yet.</p>
           ) : (

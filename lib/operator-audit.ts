@@ -41,6 +41,7 @@ const AUDIT_SELECT =
 // a label is display only, never a filter.
 export const OPERATOR_ACTION_LABELS: Record<string, string> = {
   title_company_approved: 'Approved a title company listing',
+  title_company_rejected: 'Set a title company listing to Not approved',
   title_company_removed: 'Removed a title company listing',
   lender_verified: 'Marked a lender verified',
   lender_unverified: 'Removed a lender verified mark',
