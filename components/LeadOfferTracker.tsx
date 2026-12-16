@@ -1,21 +1,32 @@
 'use client';
 
 import { useState } from 'react';
-import { updateLeadFields, SELLER_STATUSES, type Lead, type SellerStatus } from '../lib/leads';
+import { updateLeadFields, type Lead } from '../lib/leads';
 import { buildOfferReceipt } from '../lib/tracker';
 
 // Slice 125 — the wholesaler's Offer & Tracker panel on a
-// seller-page lead. The wholesaler moves the seller-facing
-// status (Received → Reviewed → Offer made → Closing → Closed)
-// and enters the offer numbers the seller's Offer Receipt shows:
-// the offer amount, the comparable-sales range, the repair
-// estimate, and the resale costs. Every number is the
-// wholesaler's own — the platform computes nothing, and a blank
-// field reads "not provided" on the seller's receipt. The panel
-// also shows the seller's private tracking link (copy it and
-// send it to the seller) and the closing day the seller picked,
-// plus the inherited-home facts when the seller used the fast
-// lane. It renders only for seller-page leads.
+// seller-page lead. The wholesaler enters the offer numbers the
+// seller's Offer Receipt shows: the offer amount, the
+// comparable-sales range, the repair estimate, and the resale
+// costs. Every number is the wholesaler's own — the platform
+// computes nothing, and a blank field reads "not provided" on
+// the seller's receipt. The panel also shows the seller's
+// private tracking link (copy it and send it to the seller) and
+// the closing day the seller picked, plus the inherited-home
+// facts when the seller used the fast lane. It renders only
+// for seller-page leads.
+//
+// Slice 174 — the seller-facing status is NO LONGER set here.
+// The old manual dropdown could silently contradict the CRM
+// status (a lead under contract while the tracker still said
+// "Received"), so it was removed: seller progress now follows
+// the CRM status automatically through the database trigger in
+// migration 20261216210000 (new → Received, contacted/qualified
+// → Reviewed, an offer amount on the lead → Offer made, under
+// contract/assigned → Closing, closed → Closed; dead keeps the
+// seller's last step and flags the tracker as no longer being
+// worked). Until that migration is applied, the tracker keeps
+// the last seller status it already has.
 
 const money = (n: number): string => `$${Math.round(n).toLocaleString('en-US')}`;
 
@@ -35,7 +46,6 @@ export default function LeadOfferTracker({
   lead: Lead;
   onLeadChanged: (lead: Lead) => void;
 }) {
-  const [status, setStatus] = useState<SellerStatus>(lead.seller_status || 'received');
   const [amount, setAmount] = useState(lead.offer_amount != null ? String(lead.offer_amount) : '');
   const [compLow, setCompLow] = useState(lead.offer_comp_low != null ? String(lead.offer_comp_low) : '');
   const [compHigh, setCompHigh] = useState(lead.offer_comp_high != null ? String(lead.offer_comp_high) : '');
@@ -63,7 +73,6 @@ export default function LeadOfferTracker({
     setMsg('');
     try {
       const patch: Partial<Lead> = {
-        seller_status: status,
         offer_amount: numInput(amount),
         offer_comp_low: low,
         offer_comp_high: high,
@@ -94,14 +103,12 @@ export default function LeadOfferTracker({
   return (
     <div style={{ background: '#0f172a', padding: 12, borderRadius: 8, marginTop: 8, border: '1px solid #334155' }}>
       <p style={{ fontSize: 13, fontWeight: 700, margin: '0 0 8px' }}>📍 Seller tracker &amp; offer</p>
-      <label style={{ fontSize: 13 }}>
-        Seller status:{' '}
-        <select value={status} onChange={(e) => setStatus(e.target.value as SellerStatus)}>
-          {SELLER_STATUSES.map((s) => (
-            <option key={s} value={s}>{s.replace('_', ' ')}</option>
-          ))}
-        </select>
-      </label>
+      <p style={{ fontSize: 12.5, color: '#94a3b8', margin: '0 0 8px' }}>
+        The seller’s tracker follows your CRM status on its own — there is no separate seller status to
+        set: New = Received · Contacted/Qualified = Reviewed · an offer amount below = Offer made ·
+        Under contract/Assigned = Closing · Closed = Closed. Marking the lead Dead keeps the seller’s
+        last step and tells them the submission is no longer being worked.
+      </p>
       {lead.preferred_closing_date && (
         <p style={{ fontSize: 13, margin: '6px 0 0' }}>
           📅 Seller’s ideal closing day: <strong>{lead.preferred_closing_date}</strong>
@@ -123,7 +130,7 @@ export default function LeadOfferTracker({
       <input placeholder="Note for the seller (shown on their receipt, optional)" value={note}
         onChange={(e) => setNote(e.target.value)} style={{ width: '100%', maxWidth: 520, marginTop: 6 }} />
       <div style={{ marginTop: 8 }}>
-        <button onClick={save} disabled={busy}>{busy ? 'Saving…' : 'Save status & offer'}</button>
+        <button onClick={save} disabled={busy}>{busy ? 'Saving…' : 'Save offer'}</button>
       </div>
       {receipt && (
         <p style={{ fontSize: 13, margin: '8px 0 0' }}>

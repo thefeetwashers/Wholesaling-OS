@@ -34,7 +34,10 @@ export default function SellerAdvanceRequest({
   dealId?: string | null;
   sellerName?: string;
 }) {
-  const [amount, setAmount] = useState('2000');
+  // Slice 174 — the amount starts EMPTY like every other money
+  // field in the app; the $1,500–$3,000 range is stated as text
+  // and enforced on save, never pre-filled.
+  const [amount, setAmount] = useState('');
   const [name, setName] = useState(sellerName || '');
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);

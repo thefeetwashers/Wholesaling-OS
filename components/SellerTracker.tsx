@@ -13,9 +13,14 @@ import type { StorefrontDict } from '../lib/storefront-i18n';
 export default function SellerTracker({
   status,
   t,
+  inactive = false,
 }: {
   status: SellerStatus;
   t: StorefrontDict;
+  // Slice 174 — the wholesaler stopped working this lead (CRM
+  // status 'dead'). The steps then show the last step reached
+  // with NO "you are here" marker: past progress, not a live sale.
+  inactive?: boolean;
 }) {
   const steps = [
     t.statusReceived,
@@ -30,8 +35,8 @@ export default function SellerTracker({
       <h2>{t.trackerTitle}</h2>
       <ol style={{ listStyle: 'none', padding: 0, margin: 0 }}>
         {steps.map((label, i) => {
-          const done = i < reached || (status === 'closed' && i === 4);
-          const current = i === reached && status !== 'closed';
+          const done = inactive ? i <= reached : i < reached || (status === 'closed' && i === 4);
+          const current = !inactive && i === reached && status !== 'closed';
           return (
             <li key={label} style={{ display: 'flex', gap: 10, alignItems: 'center', padding: '6px 0', opacity: done || current ? 1 : 0.55 }}>
               <span

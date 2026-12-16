@@ -11,6 +11,7 @@ import {
   loadPublicStorefront,
   submitSellerLeadStep1,
   completeSellerLead,
+  notifySellerSubmission,
   PROPERTY_TYPES,
   CONDITIONS,
   OCCUPANCIES,
@@ -18,7 +19,10 @@ import {
   type StorefrontProfile,
 } from '../../../lib/storefront';
 import { getStorefrontDict, STOREFRONT_LANGS, type StorefrontLang } from '../../../lib/storefront-i18n';
+import { getSellerLoopCopy } from '../../../lib/seller-loop-i18n';
 import { fetchTrackToken } from '../../../lib/tracker';
+import TrackingLinkCard from '../../../components/TrackingLinkCard';
+import TrackingLinkRecovery from '../../../components/TrackingLinkRecovery';
 import VoiceIntake from '../../../components/VoiceIntake';
 import StorefrontHeader from '../../../components/StorefrontHeader';
 import StorefrontTrust from '../../../components/StorefrontTrust';
@@ -116,6 +120,7 @@ export default function SellerPage() {
   const [inherited, setInherited] = useState(false);
   const [estate, setEstate] = useState({ role: '', letters: '', court: '', notes: '' });
   const t = getStorefrontDict(lang);
+  const loopCopy = getSellerLoopCopy(lang);
   // Slice 127 — the ?case= probate tag from a storefront link
   // (/sell/<slug>?case=2026CP001433). Read from the URL on mount
   // (window.location, not useSearchParams — no Suspense boundary
@@ -131,14 +136,17 @@ export default function SellerPage() {
     } catch { /* no URL, no tag — the form behaves as today */ }
   }, []);
 
-  // Slice 125 — after a successful submission, fetch the private
-  // tracking token so the thank-you screen can show the seller
-  // their tracking link. A failure shows no link at all — never
-  // a link that does not work.
+  // Slice 125 — fetch the private tracking token so the seller
+  // can be shown their tracking link. Slice 174: this now runs
+  // the moment step 1 has saved a lead (not only after step 2),
+  // because a step-1-only submission is a real saved lead and
+  // its seller deserves the link too. A failure shows no link
+  // at all — never a link that does not work — and the recovery
+  // form below can find it later by the submitted contact.
   useEffect(() => {
-    if (!sent || !leadId || !slug) return;
+    if (!leadId || !slug) return;
     fetchTrackToken(leadId, slug).then((tok) => { if (tok) setTrackToken(tok); }).catch(() => undefined);
-  }, [sent, leadId, slug]);
+  }, [leadId, slug]);
 
   useEffect(() => {
     if (!slug) return;
@@ -181,6 +189,11 @@ export default function SellerPage() {
     setBusy(false);
     if (newLeadId) {
       setLeadId(newLeadId);
+      // Slice 174 (SEL-2) — tell the server to alert this page's
+      // owner about the new lead, the same alert the voice
+      // intake sends. Best-effort: it resolves or fails quietly
+      // and can never fail or undo this submission.
+      void notifySellerSubmission(newLeadId, slug);
       setStep(2);
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } else {
@@ -317,13 +330,10 @@ export default function SellerPage() {
           <p style={{ fontSize: 15 }}>
             {page.company} {t.receivedMsg}
           </p>
-          {trackToken && (
-            <p style={{ fontSize: 15, marginTop: 12 }}>
-              📍 {t.trackIntro}{' '}
-              <a href={`/track/${trackToken}`} style={{ color: '#4ade80', fontWeight: 700 }}>
-                {t.trackLink}
-              </a>
-            </p>
+          {trackToken ? (
+            <TrackingLinkCard token={trackToken} copy={loopCopy} />
+          ) : (
+            <TrackingLinkRecovery slug={slug} copy={loopCopy} />
           )}
           {photoNote && <p style={{ fontSize: 14 }}>{photoNote}</p>}
           {leadId && (
@@ -420,6 +430,9 @@ export default function SellerPage() {
             <p style={{ fontSize: 14, color: '#94a3b8', marginTop: 0 }}>
               {t.step2Note}
             </p>
+            {trackToken && (
+              <TrackingLinkCard token={trackToken} copy={loopCopy} onFinishLater={() => setSent(true)} />
+            )}
             <div>
               <input placeholder={t.cityPh} value={f.city}
                 onChange={(e) => setF({ ...f, city: e.target.value })} />
@@ -573,6 +586,8 @@ export default function SellerPage() {
           </div>
         )}
       </section>
+
+      <TrackingLinkRecovery slug={slug} copy={loopCopy} />
 
       <StorefrontTrust profile={profile} company={page.company} closedCount={closedCount} lang={lang} t={t} />
 

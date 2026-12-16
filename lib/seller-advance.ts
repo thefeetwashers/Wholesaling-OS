@@ -20,6 +20,12 @@ export interface SellerAdvanceRequest {
   id?: string;
   requester_id?: string;
   deal_id?: string | null;
+  // Slice 174 — set on requests a seller files from their own
+  // tracking link (those rows carry requester_id NULL). The
+  // loaders below do not select it yet on purpose: until the
+  // Slice 174 migration is applied the column does not exist,
+  // and the Escrow desk must keep reading exactly as before.
+  lead_id?: string | null;
   amount_requested: number;
   seller_name?: string | null;
   reason?: string | null;

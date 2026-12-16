@@ -281,6 +281,28 @@ export async function submitSellerLeadStep1(
   return String(data);
 }
 
+// Slice 174 (SEL-2) — after step 1 creates the lead, ask the
+// server to alert the lead's owner (the same alertLeadOwner the
+// voice intake and ingest API use; the mail code is server-only,
+// so the browser cannot call it directly). Best-effort by
+// contract: the route verifies the lead against this page before
+// alerting, the alert itself quietly does nothing when no mail
+// provider is configured, and ANY failure here is swallowed —
+// a submission never fails because an alert could not send,
+// and nothing here claims an email was sent.
+export async function notifySellerSubmission(leadId: string, slug: string): Promise<void> {
+  try {
+    await fetch('/api/seller-submission-alert', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ lead_id: leadId, slug }),
+      keepalive: true,
+    });
+  } catch {
+    // The lead is saved either way; the alert is best-effort.
+  }
+}
+
 export interface SellerStep2 {
   city: string;
   state: string;

@@ -3,10 +3,11 @@ import { mailProvider, sendMail } from './server-mail';
 
 // Slice 45 — new-lead alert to the lead's OWNER (the wholesaler the
 // lead belongs to — never to the lead). Server-side only: called by
-// the intake and webhook routes right after a lead is created while
-// the wholesaler is away from the desk. Speed-to-lead is the whole
-// point: a seller who asked for contact should not wait until the
-// wholesaler happens to open the app.
+// the intake, ingest, and (Slice 174) seller-submission-alert
+// routes right after a lead is created while the wholesaler is
+// away from the desk. Speed-to-lead is the whole point: a seller
+// who asked for contact should not wait until the wholesaler
+// happens to open the app.
 //
 // The email rides the platform mail provider (lib/server-mail):
 // direct Amazon SES by the owner's Nov 8, 2026 decision, Resend as

@@ -71,7 +71,12 @@ export interface Lead {
   // key for the seller's private tracking link (/track/<token>);
   // seller_status is the seller-facing progress (separate from
   // the wholesaler's internal status above — the seller sees
-  // only their own progress, never the CRM status). offer_* are
+  // only their own progress, never the CRM status). Slice 174:
+  // seller_status is DERIVED — a database trigger (migration
+  // 20261216210000) recomputes it from status + offer_amount on
+  // every write, and dead preserves the last value. Do not write
+  // seller_status directly from the app; move the CRM status or
+  // the offer amount instead. offer_* are
   // the wholesaler's own numbers for the Offer Receipt — the
   // seller sees exactly these, with "not provided" for any piece
   // the wholesaler left blank; nothing is computed or invented.

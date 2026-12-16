@@ -4,8 +4,10 @@ import { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { fetchTracker, type PublicTrackerLead } from '../../../lib/tracker';
 import { getStorefrontDict, STOREFRONT_LANGS, type StorefrontLang } from '../../../lib/storefront-i18n';
+import { getSellerLoopCopy } from '../../../lib/seller-loop-i18n';
 import SellerTracker from '../../../components/SellerTracker';
 import SellerOfferReceipt from '../../../components/SellerOfferReceipt';
+import SellerAdvancePanel from '../../../components/SellerAdvancePanel';
 
 // Slice 125 — the seller's private tracking link, /track/<token>.
 // No login. The seller sees only their own progress (Received →
@@ -21,6 +23,7 @@ export default function TrackPage() {
   const [lead, setLead] = useState<PublicTrackerLead | null>(null);
   const [state, setState] = useState<'loading' | 'ready' | 'missing'>('loading');
   const t = getStorefrontDict(lang);
+  const loop = getSellerLoopCopy(lang);
 
   useEffect(() => {
     if (!token) {
@@ -81,7 +84,13 @@ export default function TrackPage() {
           </p>
         )}
       </section>
-      <SellerTracker status={lead.seller_status} t={t} />
+      {lead.inactive && (
+        <section style={{ background: '#422006', padding: 16, borderRadius: 12, marginBottom: 16 }}>
+          <h2 style={{ marginTop: 0 }}>{loop.inactiveTitle}</h2>
+          <p style={{ fontSize: 14, margin: 0 }}>{loop.inactiveBody}</p>
+        </section>
+      )}
+      <SellerTracker status={lead.seller_status} t={t} inactive={lead.inactive} />
       {lead.receipt ? (
         <SellerOfferReceipt receipt={lead.receipt} t={t} />
       ) : (
@@ -90,6 +99,13 @@ export default function TrackPage() {
           <p style={{ fontSize: 14, margin: 0 }}>{t.trackerNoOffer}</p>
         </section>
       )}
+      <SellerAdvancePanel
+        token={token}
+        initialRequests={lead.advance_requests}
+        available={lead.advance_available}
+        copy={loop}
+        lang={lang}
+      />
       {lead.slug && (
         <p style={{ fontSize: 13 }}>
           <a href={`/sell/${lead.slug}`}>← {lead.company || 'Seller page'}</a>

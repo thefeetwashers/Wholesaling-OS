@@ -80,6 +80,15 @@ export function buildOfferReceipt(lead: Lead): OfferReceipt | null {
 
 // --- Public tracker fetch (no login) ------------------------------------
 
+export type PublicAdvanceStatus = 'requested' | 'under_review' | 'approved' | 'declined' | 'repaid';
+
+export interface PublicAdvanceRequest {
+  id: string;
+  amount_requested: number;
+  status: PublicAdvanceStatus;
+  created_at: string | null;
+}
+
 export interface PublicTrackerLead {
   property_address: string;
   city: string | null;
@@ -89,6 +98,37 @@ export interface PublicTrackerLead {
   company: string;
   slug: string;
   receipt: OfferReceipt | null;
+  // Slice 174 — the lead's own moving-advance requests (read and
+  // written through the token-fenced /api/track route, against
+  // the same seller_advance_requests store the Escrow desk
+  // reads), whether that store is reachable yet, and whether the
+  // wholesaler has stopped working the lead (CRM status 'dead':
+  // the tracker then shows the last step reached under a plain
+  // no-longer-worked notice, never as closed).
+  advance_requests: PublicAdvanceRequest[];
+  advance_available: boolean;
+  inactive: boolean;
+}
+
+const ADVANCE_STATUSES: PublicAdvanceStatus[] = ['requested', 'under_review', 'approved', 'declined', 'repaid'];
+
+function parseAdvanceRequests(v: unknown): PublicAdvanceRequest[] {
+  if (!Array.isArray(v)) return [];
+  const out: PublicAdvanceRequest[] = [];
+  for (const r of v) {
+    if (!r || typeof r !== 'object') continue;
+    const row = r as Record<string, unknown>;
+    if (typeof row.id !== 'string') continue;
+    if (typeof row.amount_requested !== 'number' || !Number.isFinite(row.amount_requested)) continue;
+    if (typeof row.status !== 'string' || !ADVANCE_STATUSES.includes(row.status as PublicAdvanceStatus)) continue;
+    out.push({
+      id: row.id,
+      amount_requested: row.amount_requested,
+      status: row.status as PublicAdvanceStatus,
+      created_at: typeof row.created_at === 'string' ? row.created_at : null,
+    });
+  }
+  return out;
 }
 
 export async function fetchTracker(token: string): Promise<PublicTrackerLead | null> {
@@ -121,6 +161,9 @@ export async function fetchTracker(token: string): Promise<PublicTrackerLead | n
       company: typeof l.company === 'string' ? l.company : '',
       slug: typeof l.slug === 'string' ? l.slug : '',
       receipt: buildOfferReceipt(rawLead),
+      advance_requests: parseAdvanceRequests(l.advance_requests),
+      advance_available: l.advance_available === true,
+      inactive: l.inactive === true,
     };
   } catch {
     return null;
@@ -144,5 +187,37 @@ export async function fetchTrackToken(leadId: string, slug: string): Promise<str
     return typeof json?.token === 'string' && json.token ? json.token : null;
   } catch {
     return null;
+  }
+}
+
+// Slice 174 (SEL-5/SEL-6) — file a moving-advance request from
+// the seller's own tracking link. The token is the fence: the
+// /api/track route resolves it to exactly one lead and writes
+// into the same seller_advance_requests store the Escrow desk
+// reads, tied to that lead. The amount is whatever the seller
+// typed — this helper invents nothing and promises nothing; the
+// route enforces the store's own $1,500–$3,000 range.
+export async function requestAdvanceFromTracker(
+  token: string,
+  amount: number,
+  reason: string,
+): Promise<{ ok: boolean; request?: PublicAdvanceRequest; error?: string }> {
+  try {
+    const res = await fetch(`/api/track/${encodeURIComponent(token.trim())}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ amount_requested: amount, reason }),
+    });
+    const json = (await res.json().catch(() => null)) as
+      | { request?: Record<string, unknown>; error?: string }
+      | null;
+    if (!res.ok || !json?.request) {
+      return { ok: false, error: json?.error || 'The request could not be sent. Please try again.' };
+    }
+    const parsed = parseAdvanceRequests([json.request]);
+    if (parsed.length === 0) return { ok: false, error: 'The request could not be sent. Please try again.' };
+    return { ok: true, request: parsed[0] };
+  } catch {
+    return { ok: false, error: 'The request could not be sent. Please try again.' };
   }
 }
