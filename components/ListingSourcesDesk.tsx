@@ -16,6 +16,16 @@
 //     official public sources, linked as-is — plus the
 //     platform's own Distressed Finder and Probate Leads,
 //     linked, not rebuilt.
+//   * Slice 153 — the government card grows into two sections
+//     transcribed from the verified National Deal-Sources
+//     Registry v1: "Government properties — federal programs"
+//     (all 11 federal programs) and "Foreclosure & tax sales
+//     by state" (Florida + the registry's 15 state systems),
+//     with the honest coverage line under the state section.
+//     A program or state links out ONLY where the registry
+//     verified a URL; anything the registry flagged
+//     unverified renders as plain text with no link. No URL
+//     exists in these sections that is not in the registry.
 //   * Save a listing you found: the wholesaler pastes the
 //     listing link and the address THEY verified; the saved
 //     acquisition offer starts with every money field blank.
@@ -34,15 +44,13 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { supabase, supabaseConfigured } from '../lib/supabase';
 import {
-  BROWARD_FORECLOSE_URL,
-  HOMEPATH_URL,
-  HUD_HOME_STORE_URL,
   realtorForeclosureUrl,
   redfinStateForeclosureUrl,
   redfinZipForeclosureUrl,
   zillowForeclosureUrl,
   type RentCastListing,
 } from '../lib/listing-sources';
+import { COVERAGE, FEDERAL_PROGRAMS, STATE_SALE_SYSTEMS } from '../lib/national-sources';
 import { createAcquisitionOffer, type AcquisitionOffer } from '../lib/acquisition-offers';
 
 const inputStyle: React.CSSProperties = {
@@ -94,6 +102,10 @@ export default function ListingSourcesDesk({
   const [zip, setZip] = useState('');
   const [city, setCity] = useState('');
   const [stateCode, setStateCode] = useState('');
+
+  // Slice 153 — state sale-systems browser.
+  const [saleStateCode, setSaleStateCode] = useState('FL');
+  const saleState = STATE_SALE_SYSTEMS.find((s) => s.code === saleStateCode) || STATE_SALE_SYSTEMS[0];
 
   // Save-a-listing form.
   const [listingUrl, setListingUrl] = useState('');
@@ -335,25 +347,35 @@ export default function ListingSourcesDesk({
       </div>
 
       <div style={cardStyle}>
-        <h3 style={{ fontSize: 15, margin: '0 0 6px' }}>Government homes &amp; auctions</h3>
+        <h3 style={{ fontSize: 15, margin: '0 0 6px' }}>Government properties — federal programs</h3>
         <p style={{ fontSize: 12.5, color: '#475569', margin: '0 0 8px' }}>
-          Homes the government itself owns or sells, and the county&apos;s own foreclosure sale calendar —
-          official sources, free to search.
+          Homes and land the federal government itself owns or sells, program by program. Every entry below
+          comes from the platform&apos;s verified National Deal-Sources Registry — a program is linked only
+          where its official page was verified; anything still being verified is named in plain text with
+          no link.
         </p>
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-          <a href={HUD_HOME_STORE_URL} target="_blank" rel="noreferrer" style={linkBtn}>
-            HUD Home Store ↗
-          </a>
-          <a href={HOMEPATH_URL} target="_blank" rel="noreferrer" style={linkBtn}>
-            Fannie Mae HomePath ↗
-          </a>
-          <a href={BROWARD_FORECLOSE_URL} target="_blank" rel="noreferrer" style={linkBtn}>
-            Broward County foreclosure calendar ↗
-          </a>
+        <div style={{ display: 'grid', gap: 10 }}>
+          {FEDERAL_PROGRAMS.map((p) => (
+            <div key={p.name} style={{ borderTop: '1px solid #e2e8f0', paddingTop: 8 }}>
+              <strong style={{ fontSize: 13.5 }}>{p.name}</strong>
+              <p style={{ fontSize: 12.5, color: '#334155', margin: '2px 0 0' }}>{p.sells}</p>
+              <p style={{ fontSize: 12.5, color: '#64748b', margin: '2px 0 0' }}>{p.runBy}</p>
+              {p.url ? (
+                <p style={{ margin: '6px 0 0' }}>
+                  <a href={p.url} target="_blank" rel="noreferrer" style={linkBtn}>
+                    Official page ↗
+                  </a>
+                </p>
+              ) : (
+                <p style={{ fontSize: 12.5, color: '#64748b', margin: '4px 0 0' }}>
+                  Official link being verified — not linked yet.
+                </p>
+              )}
+            </div>
+          ))}
         </div>
-        <p style={{ fontSize: 12.5, color: '#475569', margin: '8px 0 0' }}>
-          The Broward calendar is the same one used for the founder&apos;s Broward list, Dec 2026. On this
-          platform, two more lanes are already built:{' '}
+        <p style={{ fontSize: 12.5, color: '#475569', margin: '10px 0 0' }}>
+          On this platform, two more lanes are already built:{' '}
           <Link href="/distressed-finder" style={{ color: '#1d4ed8', fontWeight: 700 }}>
             Distressed Finder
           </Link>{' '}
@@ -362,6 +384,53 @@ export default function ListingSourcesDesk({
             Probate Leads
           </Link>{' '}
           (on your dashboard — estates and heirs, the people most likely to need to sell).
+        </p>
+      </div>
+
+      <div style={cardStyle}>
+        <h3 style={{ fontSize: 15, margin: '0 0 6px' }}>Foreclosure &amp; tax sales by state</h3>
+        <p style={{ fontSize: 12.5, color: '#475569', margin: '0 0 8px' }}>
+          How foreclosure and tax sales actually run in each documented state — the sale type, who conducts
+          the sale, whether there is one statewide platform or it is county-by-county, and the verified
+          official link where the registry has one. Pick a state:
+        </p>
+        <label style={{ fontSize: 13, display: 'block', maxWidth: 320 }}>
+          State
+          <select value={saleStateCode} onChange={(e) => setSaleStateCode(e.target.value)} style={inputStyle}>
+            {STATE_SALE_SYSTEMS.map((s) => (
+              <option key={s.code} value={s.code}>
+                {s.name} ({s.code})
+              </option>
+            ))}
+          </select>
+        </label>
+        <div style={{ marginTop: 10 }}>
+          <strong style={{ fontSize: 13.5 }}>{saleState.name}</strong>
+          <p style={{ fontSize: 12.5, color: '#334155', margin: '2px 0 0' }}>
+            <strong>Sale type:</strong> {saleState.foreclosureType}
+          </p>
+          <p style={{ fontSize: 12.5, color: '#334155', margin: '2px 0 0' }}>
+            <strong>Who conducts it:</strong> {saleState.conductedBy}
+          </p>
+          <p style={{ fontSize: 12.5, color: '#475569', margin: '2px 0 0' }}>{saleState.platformNote}</p>
+          {saleState.url ? (
+            <p style={{ margin: '6px 0 0' }}>
+              <a href={saleState.url} target="_blank" rel="noreferrer" style={linkBtn}>
+                Official page ↗
+              </a>
+            </p>
+          ) : (
+            <p style={{ fontSize: 12.5, color: '#64748b', margin: '4px 0 0' }}>
+              No verified official link yet for this state — a link is added only after an open-and-confirm
+              pass.
+            </p>
+          )}
+        </div>
+        <p style={{ fontSize: 12.5, color: '#475569', margin: '10px 0 0' }}>
+          Documented so far: {COVERAGE.federalPrograms} federal programs · {COVERAGE.stateSystems} state
+          sale systems · Counties worked by hand: {COVERAGE.countiesWorked} ({COVERAGE.countiesNote}). The
+          county library grows county by county — a county is only counted when its own sources are
+          verified.
         </p>
       </div>
 
