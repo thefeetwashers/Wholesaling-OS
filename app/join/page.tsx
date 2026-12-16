@@ -237,6 +237,13 @@ export default function JoinPage() {
             >
               {going === card.key ? 'Taking you to signup…' : card.cta}
             </button>
+            {card.key === 'title' && (
+              <p style={{ fontSize: 12.5, color: '#94a3b8', lineHeight: 1.5, margin: '10px 0 0' }}>
+                Just want the directory listing?{' '}
+                <a href="/title-companies" style={{ color: '#7dd3fc' }}>Submit your company</a>{' '}
+                — it appears in the title directory only after operator review.
+              </p>
+            )}
           </article>
         ))}
       </div>

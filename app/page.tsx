@@ -66,6 +66,7 @@ import JVCoWholesalingCalculator from '../components/JVCoWholesalingCalculator';
 import AdminSaaSDashboard from '../components/AdminSaaSDashboard';
 import OperatorStats from '../components/OperatorStats';
 import RealtorPocketListings from '../components/RealtorPocketListings';
+import TitleCompanyReview from '../components/TitleCompanyReview';
 import ReportProblemModal from '../components/ReportProblemModal';
 import SubscriptionBanner from '../components/SubscriptionBanner';
 import MyProviders from '../components/MyProviders';
@@ -424,7 +425,7 @@ export default function Home() {
 
   return (
     <div>
-      <p className="ws-buildtag">WholesalingOS — Production Build, Slice 156</p>
+      <p className="ws-buildtag">WholesalingOS — Production Build, Slice 157</p>
       {/* Slice 132, Part 5 — landing nav. Join goes to /join; Sign in
           goes to #signin, exactly the way the app already reaches
           sign-in (the AuthPanel lives in the #signin block below,
@@ -694,6 +695,7 @@ export default function Home() {
             {view === 'opstats' && userEmail === OWNER_EMAIL && (
               <div id="opstats"><OperatorStats userEmail={userEmail} />
                 {userId && <RealtorPocketListings userId={userId} operatorEmail={userEmail} />}
+                {userId && <div style={{ marginTop: 28 }}><TitleCompanyReview userId={userId} operatorEmail={userEmail} /></div>}
               </div>
             )}
           </div>
