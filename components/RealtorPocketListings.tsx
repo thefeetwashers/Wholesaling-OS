@@ -29,6 +29,13 @@
 // note for anyone else, so a non-operator never sees a row. A
 // missing table (migration not applied yet) shows its own plain
 // note instead of breaking the panel.
+//
+// Slice 149 — each row also carries a "Start acquisition offer"
+// link into the Acquisition Desk (/acquire). It prefills the
+// offer form with the listing's address, city/state/ZIP, and the
+// agent's name/email/phone, with source 'realtor' — location and
+// realtor ONLY. The agent's net price, ARV, and commission are
+// NEVER in the link: money is never prefilled anywhere.
 
 import { useEffect, useState } from 'react';
 import { supabase, supabaseConfigured } from '../lib/supabase';
@@ -55,6 +62,23 @@ export interface RealtorPocketListing {
 
 const money = (n: number | null | undefined): string =>
   n == null ? 'not provided' : `$${Math.round(n).toLocaleString()}`;
+
+// Slice 149 — the Acquisition Desk prefill link for one pocket
+// listing. Address + location + agent contact + source only;
+// money (net price, ARV, commission) is deliberately absent.
+function acquireHref(r: RealtorPocketListing): string {
+  const q = new URLSearchParams({
+    source: 'realtor',
+    address: r.property_address,
+    city: r.city,
+    state: r.state_code,
+    zip: r.zip,
+    realtor_name: r.agent_name,
+    realtor_email: r.agent_email,
+    realtor_phone: r.agent_phone,
+  });
+  return `/acquire?${q.toString()}`;
+}
 
 // Slice 137 — "Analyze with AI" per row. The context summary
 // carries city/state, the agent's real net asking price, the real
@@ -272,6 +296,7 @@ export default function RealtorPocketListings({ userId, operatorEmail }: { userI
                 <th style={{ padding: '8px 10px' }}>Status</th>
                 <th style={{ padding: '8px 10px' }}>Approve &amp; promote</th>
                 <th style={{ padding: '8px 10px' }}>Analyze with AI</th>
+                <th style={{ padding: '8px 10px' }}>Acquisition offer</th>
               </tr>
             </thead>
             <tbody>
@@ -349,6 +374,17 @@ export default function RealtorPocketListings({ userId, operatorEmail }: { userI
                       >
                         🤖 Analyze
                       </button>
+                    </td>
+                    <td style={{ padding: '8px 10px' }}>
+                      <a
+                        href={acquireHref(r)}
+                        style={{ fontSize: 12.5, fontWeight: 700, color: '#1d4ed8', whiteSpace: 'nowrap' }}
+                      >
+                        Start acquisition offer →
+                      </a>
+                      <div style={{ fontSize: 11.5, color: '#64748b', marginTop: 3 }}>
+                        Fills location + agent only — no money.
+                      </div>
                     </td>
                   </tr>
                 );

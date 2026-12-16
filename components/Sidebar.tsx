@@ -111,6 +111,13 @@ export default function Sidebar({
               <span className="ws-side-ico">📣</span>
               Managed Dispo
             </a>
+            {/* Slice 149 — the Acquisition Desk: offers the
+                wholesaler makes TO sellers, with the Find Buyers
+                & Funds panel and the Realtor Foreclosure Desk. */}
+            <a className="ws-side-item" style={{ textDecoration: 'none' }} href="/acquire">
+              <span className="ws-side-ico">🎯</span>
+              Acquisition Desk
+            </a>
           </div>
         )}
       </div>

@@ -104,6 +104,13 @@ export interface BuyBoxForMatching {
   condition_preferences?: string[];
   strategy_preferences?: string[];
   closing_timeline?: string | null;
+  // Slice 149 — the buyer's self-stated type from Slice 142
+  // (wholesaler_buy_boxes.buyer_type: 'cash_buyer' | 'investor' |
+  // 'hedge_fund' | 'landlord' | 'builder', NULL = no type stated).
+  // Carried for display + filtering in the Acquisition Desk's
+  // Find Buyers panel only — matching itself never reads it, and
+  // a null reads as "no type stated", never a guessed type.
+  buyer_type?: string | null;
 }
 
 export interface DealSummary {
@@ -259,7 +266,7 @@ function closingTimelinePasses(closeBy: string | null | undefined, timeline: str
 }
 
 const BUY_BOX_MATCH_SELECT =
-  'user_id, markets, zip_codes, property_types, min_price, max_price, rehab_tolerance, states, max_arv_pct, min_profit, condition_preferences, strategy_preferences, closing_timeline';
+  'user_id, markets, zip_codes, property_types, min_price, max_price, rehab_tolerance, states, max_arv_pct, min_profit, condition_preferences, strategy_preferences, closing_timeline, buyer_type';
 
 function rowToBox(row: Record<string, unknown>): BuyBoxForMatching {
   const list = (v: unknown): string[] =>
@@ -284,6 +291,9 @@ function rowToBox(row: Record<string, unknown>): BuyBoxForMatching {
     condition_preferences: list(row.condition_preferences),
     strategy_preferences: list(row.strategy_preferences),
     closing_timeline: typeof row.closing_timeline === 'string' ? row.closing_timeline : null,
+    // Slice 149 — buyer type for display/filtering in the Find
+    // Buyers panel; null when the buyer stated no type.
+    buyer_type: typeof row.buyer_type === 'string' ? row.buyer_type : null,
   };
 }
 

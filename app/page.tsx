@@ -423,7 +423,7 @@ export default function Home() {
 
   return (
     <div>
-      <p className="ws-buildtag">WholesalingOS — Production Build, Slice 148</p>
+      <p className="ws-buildtag">WholesalingOS — Production Build, Slice 149</p>
       {/* Slice 132, Part 5 — landing nav. Join goes to /join; Sign in
           goes to #signin, exactly the way the app already reaches
           sign-in (the AuthPanel lives in the #signin block below,
@@ -437,6 +437,7 @@ export default function Home() {
             <a href="/distressed-finder" style={{ color: '#cbd5e1', textDecoration: 'none' }}>Distressed Finder</a>
             <a href="/parcel-enricher" style={{ color: '#cbd5e1', textDecoration: 'none' }}>Parcel Enricher</a>
             <a href="/agents" style={{ color: '#cbd5e1', textDecoration: 'none' }}>Agents</a>
+            <a href="/acquire" style={{ color: '#cbd5e1', textDecoration: 'none' }}>Acquisition Desk</a>
             <a href="/api-docs" style={{ color: '#cbd5e1', textDecoration: 'none' }}>API Docs</a>
             <a href="/join" style={{ color: '#fff', fontWeight: 700, textDecoration: 'none' }}>Join</a>
             <a href="#signin" style={{ color: '#fff', fontWeight: 700, textDecoration: 'none' }}>Sign in</a>
@@ -532,6 +533,7 @@ export default function Home() {
                     <a href="/api-docs" style={{ background: 'rgba(148,163,184,0.12)', color: '#fff', border: '1px solid rgba(148,163,184,0.35)', borderRadius: 999, padding: '8px 14px', fontSize: 13.5, fontWeight: 700, textDecoration: 'none' }}>🔌 API Docs</a>
                     <button type="button" onClick={() => setView('cashbuyers')} style={{ background: 'rgba(148,163,184,0.12)', color: '#fff', border: '1px solid rgba(148,163,184,0.35)', borderRadius: 999, padding: '8px 14px', fontSize: 13.5, fontWeight: 700, cursor: 'pointer' }}>🤝 Buyer Networks</button>
                     <a href="/managed-dispo" style={{ background: 'rgba(148,163,184,0.12)', color: '#fff', border: '1px solid rgba(148,163,184,0.35)', borderRadius: 999, padding: '8px 14px', fontSize: 13.5, fontWeight: 700, textDecoration: 'none' }}>📣 Managed Dispo</a>
+                    <a href="/acquire" style={{ background: 'rgba(148,163,184,0.12)', color: '#fff', border: '1px solid rgba(148,163,184,0.35)', borderRadius: 999, padding: '8px 14px', fontSize: 13.5, fontWeight: 700, textDecoration: 'none' }}>🎯 Acquisition Desk</a>
                   </div>
                 </section>
                 <MarketplaceStatsStrip />
