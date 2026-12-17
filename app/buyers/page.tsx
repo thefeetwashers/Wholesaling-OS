@@ -549,8 +549,18 @@ export default function BuyersDirectory() {
                   <p style={{ fontSize: 13.5, lineHeight: 1.6, margin: '0 0 8px' }}>
                     Acquisition team contact:
                     {acq.contact_name.trim() ? <><br />{acq.contact_name.trim()}</> : null}
-                    {acq.contact_email.trim() ? <><br />{acq.contact_email.trim()}</> : null}
-                    {acq.contact_phone.trim() ? <><br />{acq.contact_phone.trim()}</> : null}
+                    {acq.contact_email.trim() ? (
+                      <>
+                        <br />
+                        <a href={`mailto:${acq.contact_email.trim()}`} style={{ color: '#7dd3fc' }}>{acq.contact_email.trim()}</a>
+                      </>
+                    ) : null}
+                    {acq.contact_phone.trim() ? (
+                      <>
+                        <br />
+                        <a href={`tel:${acq.contact_phone.trim()}`} style={{ color: '#7dd3fc' }}>{acq.contact_phone.trim()}</a>
+                      </>
+                    ) : null}
                   </p>
                 )}
                 {/* Slice 133 — "POF verified — <date>" only when the
@@ -581,11 +591,21 @@ export default function BuyersDirectory() {
                   Rehab tolerance: {b.rehab_tolerance || 'no preference'}
                 </p>
                 {signedIn ? (
-                  <p style={{ fontSize: 13.5, margin: 0 }}>
-                    To send this buyer a deal, open <strong>Cash Buyers</strong> from your dashboard,
-                    add the buyer to your private list, and build the blast there. The app never sends
-                    email itself.
-                  </p>
+                  normalizeBuyerType(b.buyer_type) === 'hedge_fund' ? (
+                    <p style={{ fontSize: 13.5, margin: 0 }}>
+                      Funds are never blasted — the blast excludes them on purpose. To put one of your
+                      deals in front of this fund, open <strong>My Published Deals</strong> in your
+                      dashboard and use <strong>Send to a fund</strong>, or find this fund in the Find
+                      Buyers panel on the Acquisition Desk; or use the acquisition contact above. The
+                      app never sends email itself.
+                    </p>
+                  ) : (
+                    <p style={{ fontSize: 13.5, margin: 0 }}>
+                      To send this buyer a deal, open <strong>Cash Buyers</strong> from your dashboard,
+                      add the buyer to your private list, and build the blast there. The app never sends
+                      email itself.
+                    </p>
+                  )
                 ) : (
                   <p style={{ fontSize: 13.5, margin: 0 }}>
                     <a href="/#signin" style={{ color: '#7dd3fc' }}>Sign in to send this buyer a deal.</a>

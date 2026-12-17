@@ -128,6 +128,19 @@ export default function PortfolioPage() {
                     : money(d.arv_low ?? d.arv_high)}
               </p>
               <FundReadyBadge fundReady={d.fund_ready} />
+              {/* Slice 176 (audit FUND-6) — the card is a door,
+                  not a dead end: the deal page is where a
+                  visitor responds, makes an offer, and — when
+                  both sides agree — shares contact. */}
+              <p style={{ fontSize: 13.5, margin: '10px 0 0' }}>
+                <Link href={`/deals/${d.id}`} style={{ color: '#1d4ed8', fontWeight: 700 }}>
+                  View this deal — respond or make an offer
+                </Link>
+              </p>
+              <p style={{ fontSize: 12.5, color: '#475569', margin: '4px 0 0' }}>
+                Contact works through the deal page: respond there, and the wholesaler&apos;s contact is
+                shared when you both agree to share.
+              </p>
             </article>
           ))}
         </div>

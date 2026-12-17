@@ -34,6 +34,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import Link from 'next/link';
 import { supabase, supabaseConfigured } from '../../lib/supabase';
 import { loadMyBuyerProfile, saveMyBuyerProfile } from '../../lib/buyer-profile';
 import { loadMyBuyBox, saveMyBuyBox, CONDITION_OPTIONS, STRATEGY_OPTIONS, CLOSING_TIMELINE_OPTIONS } from '../../lib/buy-box';
@@ -41,6 +42,13 @@ import { BUYER_TYPES, normalizeBuyerType, PENDING_BUYER_TYPE_KEY } from '../../l
 import { findMatchingDeals, isEmptyBuyBox, type DealSummary, type BuyBoxForMatching } from '../../lib/match-buy-box';
 import { fetchFundReadyMap } from '../../lib/fund-ready';
 import FundReadyBadge from '../../components/FundReadyBadge';
+import {
+  loadSharesForFund,
+  respondToFundShare,
+  fundShareOutcome,
+  type FundShareWithDeal,
+  type FundInterest,
+} from '../../lib/fund-shares';
 import StateCountyFilter from '../../components/StateCountyFilter';
 import ProofOfFundsUpload from '../../components/ProofOfFundsUpload';
 
@@ -114,11 +122,63 @@ export default function VipPortal() {
   // the fund matched feed below. Empty pre-migration: no badge
   // renders, never a wrong one.
   const [fundReady, setFundReady] = useState<Record<string, boolean>>({});
+  // Slice 176 — deals a wholesaler sent directly to this fund
+  // (public.fund_deal_shares, fund_user_id = this account).
+  // null = still loading; [] = none sent (or the Slice 176
+  // update is not applied yet — the loader reads as empty,
+  // never an error wall).
+  const [fundShares, setFundShares] = useState<FundShareWithDeal[] | null>(null);
+  const [respondingId, setRespondingId] = useState('');
+  const [shareMsg, setShareMsg] = useState('');
 
   // Slice 144 — fund-ready badges for the matched feed. Only
   // loaded when the signed-in buyer is a hedge fund; any other
   // buyer type (or no type) loads nothing and renders nothing
   // about the feed.
+  // Slice 176 — load this fund's direct shares once the saved
+  // type is known to be a hedge fund.
+  useEffect(() => {
+    if (buyerType !== 'hedge_fund' || !userId) {
+      setFundShares(null);
+      return;
+    }
+    let cancelled = false;
+    loadSharesForFund(userId)
+      .then((rows) => {
+        if (!cancelled) setFundShares(rows);
+      })
+      .catch(() => {
+        if (!cancelled) setFundShares([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [buyerType, userId]);
+
+  const respondToShare = async (shareId: string, interest: FundInterest) => {
+    setRespondingId(shareId);
+    setShareMsg('');
+    try {
+      const updated = await respondToFundShare(shareId, interest);
+      setFundShares((prev) =>
+        (prev || []).map((s) =>
+          s.id === shareId
+            ? { ...s, fund_interest: updated.fund_interest, fund_responded_at: updated.fund_responded_at }
+            : s,
+        ),
+      );
+      setShareMsg(
+        interest === 'interested'
+          ? 'Marked Interested — the wholesaler sees your answer on their deal. To negotiate or offer, open the deal page.'
+          : 'Marked as passed — the wholesaler sees your answer on their deal.',
+      );
+    } catch (e) {
+      setShareMsg(e instanceof Error ? e.message : 'Your answer could not be recorded.');
+    } finally {
+      setRespondingId('');
+    }
+  };
+
   useEffect(() => {
     if (buyerType !== 'hedge_fund' || !matches || matches.length === 0) {
       setFundReady({});
@@ -234,7 +294,14 @@ export default function VipPortal() {
         max_price: numOrNull(maxPrice),
         notes,
         published,
-        email_alerts_opt_in: emailAlerts,
+        // Slice 176 (audit FUND-2) — a hedge fund's email
+        // opt-in can NEVER fire: the matched-buyers dispatcher
+        // excludes hedge funds absolutely. The checkbox is not
+        // offered to funds (see the render below), and a save
+        // as a hedge fund stores false, so a stale opt-in left
+        // over from another buyer type cannot sit in the data
+        // pretending alerts will come.
+        email_alerts_opt_in: buyerType === 'hedge_fund' ? false : emailAlerts,
         sms_opt_in: smsOptIn,
         zip_codes: zipCodes.split(',').map((z) => z.trim()).filter(Boolean),
         rehab_tolerance: rehab || null,
@@ -461,19 +528,30 @@ export default function VipPortal() {
               dropped: the matched-buyers dispatcher is deployed and
               the founder's SES email is connected, so email alerts
               send now. */}
-          <p style={{ fontSize: 13, color: '#cbd5e1', margin: '0 0 8px' }}>
-            You get an email when a matching deal publishes. One tap to stop.
-          </p>
-          <label style={{ display: 'flex', gap: 8, fontSize: 13, marginBottom: 10, alignItems: 'flex-start' }}>
-            <input type="checkbox" checked={emailAlerts} onChange={(e) => setEmailAlerts(e.target.checked)} style={{ marginTop: 2 }} />
-            <span>
-              Email me when a published deal matches my buy box
-              <br />
-              <span style={{ fontSize: 12, color: '#94a3b8' }}>
-                Email alerts send when a matching deal publishes.
-              </span>
-            </span>
-          </label>
+          {buyerType === 'hedge_fund' ? (
+            <p style={{ fontSize: 13, color: '#cbd5e1', margin: '0 0 10px' }}>
+              Hedge funds never receive email or text alerts — funds buy through their own acquisition
+              teams, not from blasts, so there is no email opt-in to turn on. Your matched deals appear
+              below, in this portal only, and deals a wholesaler sends to your fund appear under
+              “Deals sent to your fund”.
+            </p>
+          ) : (
+            <>
+              <p style={{ fontSize: 13, color: '#cbd5e1', margin: '0 0 8px' }}>
+                You get an email when a matching deal publishes. One tap to stop.
+              </p>
+              <label style={{ display: 'flex', gap: 8, fontSize: 13, marginBottom: 10, alignItems: 'flex-start' }}>
+                <input type="checkbox" checked={emailAlerts} onChange={(e) => setEmailAlerts(e.target.checked)} style={{ marginTop: 2 }} />
+                <span>
+                  Email me when a published deal matches my buy box
+                  <br />
+                  <span style={{ fontSize: 12, color: '#94a3b8' }}>
+                    Email alerts send when a matching deal publishes.
+                  </span>
+                </span>
+              </label>
+            </>
+          )}
           {hasSaved && (
             <p style={{ fontSize: 13, color: '#cbd5e1', margin: '0 0 10px' }}>
               {savedPublished
@@ -508,11 +586,14 @@ export default function VipPortal() {
             <ul style={{ fontSize: 13 }}>
               {matches.map((d) => (
                 <li key={d.id} style={{ marginBottom: 6 }}>
-                  {[d.city, d.state].filter(Boolean).join(', ') || 'Property'}
-                  {d.zip ? ` ${d.zip}` : ''}
-                  {d.property_type ? ` · ${d.property_type}` : ''}
-                  {d.asking_price != null ? ` · $${Number(d.asking_price).toLocaleString()}` : ''}
-                  {d.condition ? ` · ${d.condition}` : ''}
+                  <Link href={`/deals/${d.id}`} style={{ color: '#7dd3fc' }}>
+                    {[d.city, d.state].filter(Boolean).join(', ') || 'Property'}
+                    {d.zip ? ` ${d.zip}` : ''}
+                    {d.property_type ? ` · ${d.property_type}` : ''}
+                    {d.asking_price != null ? ` · $${Number(d.asking_price).toLocaleString()}` : ''}
+                    {d.condition ? ` · ${d.condition}` : ''}
+                  </Link>{' '}
+                  — open the deal to respond or make an offer.
                 </li>
               ))}
             </ul>
@@ -557,10 +638,106 @@ export default function VipPortal() {
                         {d.condition ? ` · ${d.condition}` : ''}
                       </span>
                       <FundReadyBadge fundReady={fundReady[d.id] === true} />
+                      <div style={{ marginTop: 8 }}>
+                        <Link href={`/deals/${d.id}`} style={{ color: '#7dd3fc', fontWeight: 700 }}>
+                          View this deal — respond or make an offer
+                        </Link>
+                      </div>
                     </li>
                   ))}
                 </ul>
               )}
+            </>
+          )}
+
+          {/* Slice 176 — deals sent directly to this fund.
+              Renders ONLY for hedge funds. Each share is one
+              wholesaler sending one of their own published
+              deals to this fund inside the portal. The fund
+              answers here (Interested / Pass — the wholesaler
+              sees the answer on their deal), and the outcome
+              line is read LIVE from the deal itself: Sold /
+              Under Contract / no longer published. There is no
+              "viewed" state — nothing can prove one, so none
+              is shown. Making an offer still happens on the
+              deal page, where contact sharing is mutual
+              opt-in. */}
+          {buyerType === 'hedge_fund' && (
+            <>
+              <h2 style={{ fontSize: 16, margin: '20px 0 8px' }}>Deals sent to your fund</h2>
+              <p style={{ fontSize: 13, color: '#94a3b8', margin: '0 0 10px' }}>
+                Deals a wholesaler sent to your fund directly, inside the portal. Marking yourself
+                Interested or Pass tells that wholesaler your answer — it is not an offer. To respond,
+                negotiate, or make an offer, open the deal page; contact details are shared there only
+                when you and the wholesaler both agree.
+              </p>
+              {fundShares === null ? (
+                <p style={{ fontSize: 13, color: '#94a3b8' }}>Loading deals sent to your fund…</p>
+              ) : fundShares.length === 0 ? (
+                <p style={{ fontSize: 13, color: '#94a3b8' }}>
+                  No wholesaler has sent a deal directly to your fund yet. Deals matched to your buy box
+                  are listed above.
+                </p>
+              ) : (
+                <ul style={{ listStyle: 'none', padding: 0, margin: 0 }}>
+                  {fundShares.map((s) => (
+                    <li key={s.id} style={{ background: '#1e293b', border: '1px solid #334155', borderRadius: 8, padding: 12, marginBottom: 8, fontSize: 13 }}>
+                      <strong>
+                        {s.deal
+                          ? `${[s.deal.city, s.deal.state].filter(Boolean).join(', ') || 'Property'}${s.deal.zip ? ` ${s.deal.zip}` : ''}`
+                          : 'A deal that is no longer published'}
+                      </strong>
+                      {s.deal?.property_type ? ` · ${s.deal.property_type}` : ''}
+                      <br />
+                      <span style={{ color: '#cbd5e1' }}>
+                        {s.deal?.asking_price != null
+                          ? `Asking $${Number(s.deal.asking_price).toLocaleString()} · `
+                          : ''}
+                        Sent {new Date(s.created_at).toLocaleDateString()} · {fundShareOutcome(s)}
+                      </span>
+                      <br />
+                      <span style={{ color: '#cbd5e1' }}>
+                        {s.fund_interest === 'interested'
+                          ? 'You marked this Interested.'
+                          : s.fund_interest === 'passed'
+                            ? 'You passed on this deal.'
+                            : 'You have not answered yet.'}
+                        {s.fund_responded_at
+                          ? ` (answered ${new Date(s.fund_responded_at).toLocaleDateString()})`
+                          : ''}
+                      </span>
+                      <div style={{ marginTop: 8, display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+                        {s.deal && (
+                          <Link href={`/deals/${s.deal.id}`} style={{ color: '#7dd3fc', fontWeight: 700 }}>
+                            View this deal — respond or make an offer
+                          </Link>
+                        )}
+                        {s.fund_interest !== 'interested' && (
+                          <button
+                            type="button"
+                            onClick={() => respondToShare(s.id, 'interested')}
+                            disabled={respondingId === s.id}
+                            style={{ padding: '6px 12px', borderRadius: 6, border: 'none', background: '#059669', color: '#fff', fontWeight: 700, cursor: 'pointer', fontSize: 12.5 }}
+                          >
+                            {respondingId === s.id ? 'Saving…' : 'Mark Interested'}
+                          </button>
+                        )}
+                        {s.fund_interest !== 'passed' && (
+                          <button
+                            type="button"
+                            onClick={() => respondToShare(s.id, 'passed')}
+                            disabled={respondingId === s.id}
+                            style={{ padding: '6px 12px', borderRadius: 6, border: '1px solid #475569', background: 'transparent', color: '#e2e8f0', fontWeight: 700, cursor: 'pointer', fontSize: 12.5 }}
+                          >
+                            {respondingId === s.id ? 'Saving…' : 'Pass'}
+                          </button>
+                        )}
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {shareMsg && <p style={{ fontSize: 13, color: '#fcd34d', margin: '8px 0 0' }}>{shareMsg}</p>}
             </>
           )}
         </section>

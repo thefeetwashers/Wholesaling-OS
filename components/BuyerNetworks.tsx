@@ -144,8 +144,14 @@ export default function BuyerNetworks({ userId }: { userId: string }) {
         max_price: numOrNull(maxPrice),
         notes,
         published,
-        email_alerts_opt_in: emailAlerts,
-        sms_opt_in: smsOptIn,
+        // Slice 176 (audit FUND-2) — a hedge fund's alert
+        // opt-ins can NEVER fire: the matched-buyers dispatcher
+        // excludes hedge funds on both channels. The checkboxes
+        // are not offered to funds (see the render below), and
+        // a save as a hedge fund stores false for both, so no
+        // stale opt-in pretends alerts will come.
+        email_alerts_opt_in: buyerType === 'hedge_fund' ? false : emailAlerts,
+        sms_opt_in: buyerType === 'hedge_fund' ? false : smsOptIn,
         zip_codes: zipCodes.split(',').map((z) => z.trim()).filter(Boolean),
         rehab_tolerance: rehab || null,
         states,
@@ -365,29 +371,39 @@ export default function BuyerNetworks({ userId }: { userId: string }) {
                 dispatcher is deployed and the founder's SES email is
                 connected); texts send once the owner's phone is
                 connected for texting. */}
-            <p style={{ fontSize: 13, color: '#cbd5e1', margin: '0 0 8px' }}>
-              You get an email when a matching deal publishes, and a text once texting is connected. One tap to stop.
-            </p>
-            <label style={{ display: 'flex', gap: 8, fontSize: 13, marginBottom: 10, alignItems: 'flex-start' }}>
-              <input type="checkbox" checked={emailAlerts} onChange={(e) => setEmailAlerts(e.target.checked)} style={{ marginTop: 2 }} />
-              <span>
-                Email me when a published deal matches my buy box
-                <br />
-                <span style={{ fontSize: 12, color: '#cbd5e1' }}>
-                  Email alerts send when a matching deal publishes.
-                </span>
-              </span>
-            </label>
-            <label style={{ display: 'flex', gap: 8, fontSize: 13, marginBottom: 10, alignItems: 'flex-start' }}>
-              <input type="checkbox" checked={smsOptIn} onChange={(e) => setSmsOptIn(e.target.checked)} style={{ marginTop: 2 }} />
-              <span>
-                Text me when a deal matches this buy box (SMS alerts)
-                <br />
-                <span style={{ fontSize: 12, color: '#cbd5e1' }}>
-                  Texts send once the owner's phone is connected for texting.
-                </span>
-              </span>
-            </label>
+            {buyerType === 'hedge_fund' ? (
+              <p style={{ fontSize: 13, color: '#cbd5e1', margin: '0 0 10px' }}>
+                Hedge funds never receive email or text alerts — funds buy through their own acquisition
+                teams, not from blasts, so there are no alert opt-ins to turn on. Your matched deals
+                appear in your VIP portal only.
+              </p>
+            ) : (
+              <>
+                <p style={{ fontSize: 13, color: '#cbd5e1', margin: '0 0 8px' }}>
+                  You get an email when a matching deal publishes, and a text once texting is connected. One tap to stop.
+                </p>
+                <label style={{ display: 'flex', gap: 8, fontSize: 13, marginBottom: 10, alignItems: 'flex-start' }}>
+                  <input type="checkbox" checked={emailAlerts} onChange={(e) => setEmailAlerts(e.target.checked)} style={{ marginTop: 2 }} />
+                  <span>
+                    Email me when a published deal matches my buy box
+                    <br />
+                    <span style={{ fontSize: 12, color: '#cbd5e1' }}>
+                      Email alerts send when a matching deal publishes.
+                    </span>
+                  </span>
+                </label>
+                <label style={{ display: 'flex', gap: 8, fontSize: 13, marginBottom: 10, alignItems: 'flex-start' }}>
+                  <input type="checkbox" checked={smsOptIn} onChange={(e) => setSmsOptIn(e.target.checked)} style={{ marginTop: 2 }} />
+                  <span>
+                    Text me when a deal matches this buy box (SMS alerts)
+                    <br />
+                    <span style={{ fontSize: 12, color: '#cbd5e1' }}>
+                      Texts send once the owner's phone is connected for texting.
+                    </span>
+                  </span>
+                </label>
+              </>
+            )}
             {hasSaved && (
               <p style={{ fontSize: 13, color: '#cbd5e1', margin: '0 0 10px' }}>
                 {savedPublished

@@ -111,6 +111,18 @@ export interface BuyBoxForMatching {
   // Find Buyers panel only — matching itself never reads it, and
   // a null reads as "no type stated", never a guessed type.
   buyer_type?: string | null;
+  // Slice 176 — the Slice 142 acquisition-contact opt-in,
+  // carried so the Find Buyers panel can offer the contact door
+  // (the get_hedge_fund_acquisition_contact RPC) and the
+  // send-this-deal action for a hedge fund that opted in.
+  // Matching never reads it; false/absent means NOT opted in —
+  // never a guessed opt-in.
+  acquisition_contact_opt_in?: boolean | null;
+  // Slice 176 — the buy box row's own id, carried so the Find
+  // Buyers panel can call get_hedge_fund_acquisition_contact
+  // (which takes the box id) for an opted-in fund. Optional:
+  // callers that construct a box by hand simply leave it null.
+  box_id?: string | null;
 }
 
 export interface DealSummary {
@@ -266,7 +278,7 @@ function closingTimelinePasses(closeBy: string | null | undefined, timeline: str
 }
 
 const BUY_BOX_MATCH_SELECT =
-  'user_id, markets, zip_codes, property_types, min_price, max_price, rehab_tolerance, states, max_arv_pct, min_profit, condition_preferences, strategy_preferences, closing_timeline, buyer_type';
+  'id, user_id, markets, zip_codes, property_types, min_price, max_price, rehab_tolerance, states, max_arv_pct, min_profit, condition_preferences, strategy_preferences, closing_timeline, buyer_type, acquisition_contact_opt_in';
 
 function rowToBox(row: Record<string, unknown>): BuyBoxForMatching {
   const list = (v: unknown): string[] =>
@@ -294,6 +306,10 @@ function rowToBox(row: Record<string, unknown>): BuyBoxForMatching {
     // Slice 149 — buyer type for display/filtering in the Find
     // Buyers panel; null when the buyer stated no type.
     buyer_type: typeof row.buyer_type === 'string' ? row.buyer_type : null,
+    // Slice 176 — opt-in flag for the Find Buyers panel's fund
+    // door; anything but a stored true reads as not opted in.
+    acquisition_contact_opt_in: row.acquisition_contact_opt_in === true,
+    box_id: typeof row.id === 'string' ? row.id : null,
   };
 }
 

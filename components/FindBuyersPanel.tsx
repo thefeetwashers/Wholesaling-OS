@@ -10,9 +10,17 @@
 //     state / price. A buyer-type filter (the five Slice 142
 //     types, hedge fund and cash buyer included) narrows the
 //     list. Cards show the public-safe fields only — type badge,
-//     markets, ZIPs, states, price range, rehab tolerance. NO
-//     contact details, ever: a matched buyer's email/phone is
-//     not on the buy box and is never shown here.
+//     markets, ZIPs, states, price range, rehab tolerance. A
+//     matched buyer's email/phone is not on the buy box and is
+//     never shown here — ONE exception (Slice 176, audit
+//     FUND-5): a hedge fund that OPTED IN to showing its
+//     acquisition-team contact gets a "Show acquisition
+//     contact" button that calls the same Slice 142 RPC the
+//     /buyers directory uses, and — when this offer is linked
+//     to a published deal — a "Send this deal to this fund"
+//     button that records the share inside the portal
+//     (lib/fund-shares.ts). The opt-in IS the consent; a fund
+//     that did not opt in shows no contact and no send button.
 //   * A hedge fund appears here ONLY because the fund itself
 //     published a buy box. Private fund rows in the owner's Cash
 //     Buyers CRM are never listed and never contacted from this
@@ -41,6 +49,17 @@ import { BUYER_TYPES, buyerTypeLabel, normalizeBuyerType, type BuyerType } from 
 import { invokeMatchAlert } from '../lib/match-alerts';
 import { buyerTotal, money as dealMoney } from '../lib/deal-pricing';
 import { linkAcquisitionOfferDeal, type AcquisitionOffer } from '../lib/acquisition-offers';
+import {
+  loadShareForFundPair,
+  sendDealToRegisteredFund,
+  type FundShare,
+} from '../lib/fund-shares';
+
+interface AcquisitionContact {
+  contact_name: string;
+  contact_email: string;
+  contact_phone: string;
+}
 
 const money = (n: number | null | undefined): string =>
   n == null ? 'not provided' : `$${Math.round(n).toLocaleString()}`;
@@ -73,6 +92,14 @@ export default function FindBuyersPanel({
   const [sending, setSending] = useState(false);
   const [sendMsg, setSendMsg] = useState('');
   const [sendOk, setSendOk] = useState(false);
+  // Slice 176 — opted-in fund doors, keyed by the fund's user
+  // id: the RPC-revealed acquisition contact, the recorded
+  // share for this offer's linked deal, and per-card state.
+  const [fundContacts, setFundContacts] = useState<Record<string, AcquisitionContact | null>>({});
+  const [revealingId, setRevealingId] = useState('');
+  const [fundShares, setFundShares] = useState<Record<string, FundShare | null>>({});
+  const [fundSendingId, setFundSendingId] = useState('');
+  const [fundMsg, setFundMsg] = useState<Record<string, string>>({});
 
   const sendable = offer.status === 'accepted' || offer.status === 'under_contract';
 
@@ -157,6 +184,85 @@ export default function FindBuyersPanel({
     setSending(false);
   };
 
+  // Slice 176 — recorded shares for this offer's linked
+  // published deal, for each matched fund that opted in. Loaded
+  // once per (deal, matches) pair; a missing share reads null
+  // (not sent yet) — never an invented state.
+  useEffect(() => {
+    if (!offer.published_deal_id || !matches) return;
+    let cancelled = false;
+    const optedIn = matches.filter(
+      (b) => normalizeBuyerType(b.buyer_type) === 'hedge_fund' && b.acquisition_contact_opt_in === true,
+    );
+    if (optedIn.length === 0) return;
+    Promise.all(
+      optedIn.map(async (b) => ({
+        fundUserId: b.user_id,
+        share: await loadShareForFundPair(userId, offer.published_deal_id as string, b.user_id).catch(() => null),
+      })),
+    ).then((rows) => {
+      if (cancelled) return;
+      setFundShares((prev) => {
+        const next = { ...prev };
+        rows.forEach(({ fundUserId, share }) => {
+          next[fundUserId] = share;
+        });
+        return next;
+      });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [matches, offer.published_deal_id, userId]);
+
+  const revealFundContact = async (b: BuyBoxForMatching) => {
+    if (!b.box_id || !supabaseConfigured || !supabase) return;
+    setRevealingId(b.user_id);
+    try {
+      const { data } = await supabase.rpc('get_hedge_fund_acquisition_contact', {
+        p_buy_box_id: b.box_id,
+      });
+      const row = (data as Record<string, unknown>[] | null)?.[0];
+      setFundContacts((prev) => ({
+        ...prev,
+        [b.user_id]: row
+          ? {
+              contact_name: typeof row.contact_name === 'string' ? row.contact_name : '',
+              contact_email: typeof row.contact_email === 'string' ? row.contact_email : '',
+              contact_phone: typeof row.contact_phone === 'string' ? row.contact_phone : '',
+            }
+          : null,
+      }));
+    } catch {
+      setFundContacts((prev) => ({ ...prev, [b.user_id]: null }));
+    } finally {
+      setRevealingId('');
+    }
+  };
+
+  const sendToFund = async (b: BuyBoxForMatching) => {
+    if (!offer.published_deal_id) return;
+    setFundSendingId(b.user_id);
+    setFundMsg((prev) => ({ ...prev, [b.user_id]: '' }));
+    try {
+      const res = await sendDealToRegisteredFund(userId, offer.published_deal_id, b.user_id);
+      setFundShares((prev) => ({ ...prev, [b.user_id]: res.share }));
+      setFundMsg((prev) => ({
+        ...prev,
+        [b.user_id]: res.alreadySent
+          ? 'This deal was already sent to this fund — the existing share stands, no duplicate was written.'
+          : 'Sent inside the portal — the fund sees this deal in its /vip portal and can mark itself Interested or Pass there. No email or blast was sent.',
+      }));
+    } catch (e) {
+      setFundMsg((prev) => ({
+        ...prev,
+        [b.user_id]: e instanceof Error ? e.message : 'The share could not be recorded.',
+      }));
+    } finally {
+      setFundSendingId('');
+    }
+  };
+
   const all = matches || [];
   const shown =
     typeFilter === 'all' ? all : all.filter((b) => normalizeBuyerType(b.buyer_type) === typeFilter);
@@ -181,9 +287,10 @@ export default function FindBuyersPanel({
       <h4 style={{ fontSize: 15, margin: '0 0 4px' }}>Find buyers &amp; funds for this property</h4>
       <p style={{ fontSize: 12.5, color: '#475569', margin: '0 0 10px' }}>
         Registered buyers and funds whose <strong>published</strong> buy boxes match this property&apos;s county, ZIP,
-        state, and price. Contact details are never shown here. A hedge fund appears only when the fund itself
-        published a buy box — your private Cash Buyers CRM fund contacts are never listed or contacted from this
-        panel, and funds are never blasted.
+        state, and price. Contact details are never shown here — except a hedge fund that opted in to showing its
+        acquisition-team contact, whose card carries a Show contact button below. A hedge fund appears only when the
+        fund itself published a buy box — your private Cash Buyers CRM fund contacts are never listed or contacted
+        from this panel, and funds are never blasted.
       </p>
 
       {sendable && (
@@ -257,6 +364,82 @@ export default function FindBuyersPanel({
                       {b.property_types.length > 0 ? ` · Types: ${b.property_types.join(', ')}` : ''}
                       {b.rehab_tolerance ? ` · Rehab: ${b.rehab_tolerance}` : ''}
                     </p>
+                    {/* Slice 176 (audit FUND-5) — the door for a
+                        hedge fund that OPTED IN: its acquisition
+                        contact via the Slice 142 RPC, and — when
+                        this offer is linked to a published deal —
+                        a one-deal send recorded in the portal.
+                        A fund that did not opt in gets neither. */}
+                    {normalizeBuyerType(b.buyer_type) === 'hedge_fund' && b.acquisition_contact_opt_in === true && (
+                      <div style={{ marginTop: 8, borderTop: '1px dashed #cbd5e1', paddingTop: 8 }}>
+                        {!(b.user_id in fundContacts) ? (
+                          <button
+                            type="button"
+                            onClick={() => revealFundContact(b)}
+                            disabled={revealingId === b.user_id || !b.box_id}
+                            style={{ padding: '6px 12px', borderRadius: 6, border: '1px solid #0f172a', background: '#0f172a', color: '#fff', fontWeight: 700, cursor: 'pointer', fontSize: 12.5 }}
+                          >
+                            {revealingId === b.user_id ? 'Loading contact…' : 'Show acquisition contact'}
+                          </button>
+                        ) : fundContacts[b.user_id] ? (
+                          <p style={{ fontSize: 12.5, color: '#0f172a', margin: 0 }}>
+                            Acquisition team contact:
+                            {fundContacts[b.user_id]?.contact_name.trim() ? <> {fundContacts[b.user_id]?.contact_name.trim()}</> : null}
+                            {fundContacts[b.user_id]?.contact_email.trim() ? (
+                              <>
+                                {' · '}
+                                <a href={`mailto:${fundContacts[b.user_id]?.contact_email.trim()}`} style={{ color: '#1d4ed8', fontWeight: 700 }}>
+                                  {fundContacts[b.user_id]?.contact_email.trim()}
+                                </a>
+                              </>
+                            ) : null}
+                            {fundContacts[b.user_id]?.contact_phone.trim() ? (
+                              <>
+                                {' · '}
+                                <a href={`tel:${fundContacts[b.user_id]?.contact_phone.trim()}`} style={{ color: '#1d4ed8', fontWeight: 700 }}>
+                                  {fundContacts[b.user_id]?.contact_phone.trim()}
+                                </a>
+                              </>
+                            ) : null}
+                          </p>
+                        ) : (
+                          <p style={{ fontSize: 12.5, color: '#64748b', margin: 0 }}>
+                            This fund opted in, but no contact came back — nothing was shown rather than guessed.
+                          </p>
+                        )}
+                        {offer.published_deal_id ? (
+                          fundShares[b.user_id] ? (
+                            <p style={{ fontSize: 12.5, color: '#0f766e', margin: '6px 0 0' }}>
+                              ✓ Sent to this fund {new Date(fundShares[b.user_id]?.created_at || '').toLocaleDateString()} —{' '}
+                              {fundShares[b.user_id]?.fund_interest === 'interested'
+                                ? 'the fund marked it Interested.'
+                                : fundShares[b.user_id]?.fund_interest === 'passed'
+                                  ? 'the fund passed on it.'
+                                  : 'no answer from the fund yet.'}
+                            </p>
+                          ) : (
+                            <div style={{ marginTop: 6 }}>
+                              <button
+                                type="button"
+                                onClick={() => sendToFund(b)}
+                                disabled={fundSendingId === b.user_id}
+                                style={{ padding: '6px 12px', borderRadius: 6, border: 'none', background: '#059669', color: '#fff', fontWeight: 700, cursor: fundSendingId === b.user_id ? 'wait' : 'pointer', fontSize: 12.5 }}
+                              >
+                                {fundSendingId === b.user_id ? 'Sending…' : 'Send this deal to this fund'}
+                              </button>
+                            </div>
+                          )
+                        ) : (
+                          <p style={{ fontSize: 12.5, color: '#64748b', margin: '6px 0 0' }}>
+                            Link the published deal below to send it to this fund inside the portal — or reach
+                            them on the contact above.
+                          </p>
+                        )}
+                        {fundMsg[b.user_id] && (
+                          <p style={{ fontSize: 12.5, color: '#92400e', margin: '6px 0 0' }}>{fundMsg[b.user_id]}</p>
+                        )}
+                      </div>
+                    )}
                   </div>
                 );
               })}

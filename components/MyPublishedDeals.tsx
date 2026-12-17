@@ -25,7 +25,7 @@
 
 'use client';
 
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import Link from 'next/link';
 import {
   fetchMyPublishedDeals,
@@ -39,6 +39,7 @@ import { deletePublishedDeal } from '../lib/published-deals';
 import DealStatusBadge from './DealStatusBadge';
 import CopyDealToOblButton from './CopyDealToOblButton';
 import PortfolioBuilder from './PortfolioBuilder';
+import SendDealToFund from './SendDealToFund';
 
 const money = (n: number | null | undefined): string =>
   n == null ? 'not provided' : `$${Math.round(n).toLocaleString()}`;
@@ -56,6 +57,8 @@ export default function MyPublishedDeals({ userId }: { userId: string }) {
   // edit form lives.
   const [confirmDeleteId, setConfirmDeleteId] = useState('');
   const [deletingId, setDeletingId] = useState('');
+  // Slice 176 — which row's "Send to a fund" panel is open.
+  const [fundOpenId, setFundOpenId] = useState('');
 
   const load = async () => {
     setLoading(true);
@@ -160,6 +163,7 @@ export default function MyPublishedDeals({ userId }: { userId: string }) {
             </thead>
             <tbody>
               {deals.map((d) => (
+                <Fragment key={d.id}>
                 <tr key={d.id}>
                   <td style={{ padding: '8px', borderBottom: '1px solid #1e293b', verticalAlign: 'top' }}>
                     <Link href={`/deals/${d.id}`} style={{ color: '#7dd3fc', fontWeight: 700 }}>
@@ -230,8 +234,28 @@ export default function MyPublishedDeals({ userId }: { userId: string }) {
                         Delete deal
                       </button>
                     )}
+                    {/* Slice 176 — send this one deal to one fund
+                        from your own Cash Buyers fund rows. */}
+                    <button
+                      type="button"
+                      onClick={() => setFundOpenId(fundOpenId === d.id ? '' : d.id || '')}
+                      style={{ display: 'block', marginTop: 6, padding: '6px 10px', borderRadius: 6, border: '1px solid #059669', background: 'transparent', color: '#6ee7b7', cursor: 'pointer', fontSize: 12, fontWeight: 700 }}
+                    >
+                      {fundOpenId === d.id ? 'Close fund send' : 'Send to a fund'}
+                    </button>
                   </td>
                 </tr>
+                {fundOpenId === d.id && (
+                  <tr key={`${d.id}-fund`}>
+                    <td colSpan={6} style={{ padding: '4px 8px 12px', borderBottom: '1px solid #1e293b' }}>
+                      <SendDealToFund
+                        userId={userId}
+                        deal={{ id: d.id || '', city: d.city, state: d.state, zip: d.zip, asking_price: d.asking_price }}
+                      />
+                    </td>
+                  </tr>
+                )}
+                </Fragment>
               ))}
             </tbody>
           </table>
