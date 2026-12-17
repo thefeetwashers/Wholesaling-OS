@@ -183,6 +183,35 @@ export default function Sidebar({
               <span className="ws-side-ico">🎯</span>
               Acquisition Desk
             </a>
+            {/* Slice 182 — completeness sweep: surfaces the audit
+                proved orphaned or buried for signed-in users get
+                labeled doors here, in the same dropdown as the
+                other public-route links. Each label names what is
+                on the page — no catch-all buckets. */}
+            <a className="ws-side-item" style={{ textDecoration: 'none' }} href="/acquire#creative-finance">
+              <span className="ws-side-ico">🧮</span>
+              Creative Finance Desk — Subject-To, Seller Financing, Hybrid, Wrap &amp; Lease-Option Analyzer
+            </a>
+            <a className="ws-side-item" style={{ textDecoration: 'none' }} href="/school">
+              <span className="ws-side-ico">🎓</span>
+              WholesalingOS School — Bootcamp, Creative Finance &amp; the People You Need
+            </a>
+            <a className="ws-side-item" style={{ textDecoration: 'none' }} href="/funding">
+              <span className="ws-side-ico">🏦</span>
+              Apply for Funding — Business &amp; Investor Funding Front Door
+            </a>
+            <a className="ws-side-item" style={{ textDecoration: 'none' }} href="/vip">
+              <span className="ws-side-ico">💎</span>
+              Cash Buyer VIP Portal — Buyer Profile, Proof of Funds &amp; Fund Inbox
+            </a>
+            <a className="ws-side-item" style={{ textDecoration: 'none' }} href="/title-companies">
+              <span className="ws-side-ico">🏛️</span>
+              Title Company Directory — Find or List a Title Company
+            </a>
+            <a className="ws-side-item" style={{ textDecoration: 'none' }} href="/distressed-finder">
+              <span className="ws-side-ico">🚨</span>
+              Distressed Finder — Foreclosure, Probate, Eviction &amp; Code-Violation Sources
+            </a>
           </div>
         )}
       </div>

@@ -457,7 +457,7 @@ export default function Home() {
 
   return (
     <div>
-      <p className="ws-buildtag">WholesalingOS — Production Build, Slice 181</p>
+      <p className="ws-buildtag">WholesalingOS — Production Build, Slice 182</p>
       {/* Slice 132, Part 5 — landing nav. Join goes to /join; Sign in
           goes to #signin, exactly the way the app already reaches
           sign-in (the AuthPanel lives in the #signin block below,
@@ -591,6 +591,9 @@ export default function Home() {
                     <a href="/parcel-enricher" style={{ background: 'rgba(148,163,184,0.12)', color: '#fff', border: '1px solid rgba(148,163,184,0.35)', borderRadius: 999, padding: '8px 14px', fontSize: 13.5, fontWeight: 700, textDecoration: 'none' }}>📦 Parcel Enricher</a>
                     <a href="/agents" style={{ background: 'rgba(148,163,184,0.12)', color: '#fff', border: '1px solid rgba(148,163,184,0.35)', borderRadius: 999, padding: '8px 14px', fontSize: 13.5, fontWeight: 700, textDecoration: 'none' }}>🤝 Agents</a>
                     <a href="/api-docs" style={{ background: 'rgba(148,163,184,0.12)', color: '#fff', border: '1px solid rgba(148,163,184,0.35)', borderRadius: 999, padding: '8px 14px', fontSize: 13.5, fontWeight: 700, textDecoration: 'none' }}>🔌 API Docs</a>
+                    <a href="/school" style={{ background: 'rgba(148,163,184,0.12)', color: '#fff', border: '1px solid rgba(148,163,184,0.35)', borderRadius: 999, padding: '8px 14px', fontSize: 13.5, fontWeight: 700, textDecoration: 'none' }}>🎓 School — Bootcamp &amp; Creative Finance</a>
+                    <a href="/funding" style={{ background: 'rgba(148,163,184,0.12)', color: '#fff', border: '1px solid rgba(148,163,184,0.35)', borderRadius: 999, padding: '8px 14px', fontSize: 13.5, fontWeight: 700, textDecoration: 'none' }}>🏦 Apply for Funding</a>
+                    <a href="/acquire#creative-finance" style={{ background: 'rgba(148,163,184,0.12)', color: '#fff', border: '1px solid rgba(148,163,184,0.35)', borderRadius: 999, padding: '8px 14px', fontSize: 13.5, fontWeight: 700, textDecoration: 'none' }}>🧮 Creative Finance Desk</a>
                     <button type="button" onClick={() => setView('cashbuyers')} style={{ background: 'rgba(148,163,184,0.12)', color: '#fff', border: '1px solid rgba(148,163,184,0.35)', borderRadius: 999, padding: '8px 14px', fontSize: 13.5, fontWeight: 700, cursor: 'pointer' }}>🤝 Buyer Networks</button>
                     <a href="/managed-dispo" style={{ background: 'rgba(148,163,184,0.12)', color: '#fff', border: '1px solid rgba(148,163,184,0.35)', borderRadius: 999, padding: '8px 14px', fontSize: 13.5, fontWeight: 700, textDecoration: 'none' }}>📣 Managed Dispo</a>
                     <a href="/acquire" style={{ background: 'rgba(148,163,184,0.12)', color: '#fff', border: '1px solid rgba(148,163,184,0.35)', borderRadius: 999, padding: '8px 14px', fontSize: 13.5, fontWeight: 700, textDecoration: 'none' }}>🎯 Acquisition Desk</a>

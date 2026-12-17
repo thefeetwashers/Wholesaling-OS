@@ -137,6 +137,46 @@ export default function Landing({ onPickRole, userId, onOpenJvRoom }: { onPickRo
         ))}
       </div>
 
+      {/* Slice 182 — the full service index. The completeness audit
+          found service lines the platform runs that the landing
+          never presented as services (creative finance, managed
+          disposition, the JV room, the vendor marketplace) and one
+          it mentioned only in the footer (the School). Every line
+          below names a page that exists today and says plainly what
+          is on it — no activity counts, no partner names, no claims
+          beyond the service itself. */}
+      <h2 style={h2}>Every service line — the full index</h2>
+      <p style={sub}>If the platform offers it, it is listed here, with the door to it:</p>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 12 }}>
+        {[
+          { href: '/acquire', icon: '🎯', title: 'Acquisition Desk', body: 'The offers you make to sellers, valued and tracked offer by offer, with the buyers and funds matched to each one.' },
+          { href: '/acquire#creative-finance', icon: '🧮', title: 'Creative Finance Desk', body: 'Subject-To, seller financing, hybrid, wraparound and lease-option structures — an analyzer that runs on your own typed numbers, a closing workflow, and contract checklists written for work with your own attorney.' },
+          { href: '/school', icon: '🎓', title: 'WholesalingOS School', body: 'A free bootcamp that walks a first deal end to end, the creative finance lessons, and the map of the people a deal needs — servicers, closing agents, lenders, and the rest.' },
+          { href: '/funding', icon: '🏦', title: 'Apply for Funding', body: 'The public front door to the Capital & Lending module: tell the platform what a deal needs and the request is routed by the criteria lenders published — applying is not a funding commitment, and the page says so.' },
+          { href: '/deals', icon: '🏠', title: 'Off-Market Deals', body: 'Published deals from wholesalers on the platform. Every listing states that it is an assignment of contract rights, not the property itself.' },
+          { href: '/buyers', icon: '💵', title: 'Cash Buyers — Published Buy Boxes', body: 'The buy boxes buyers chose to publish: markets, property types, and price ranges. Buyers are matched on criteria, never sold as a list of names.' },
+          { href: '/vip', icon: '💎', title: 'Cash Buyer VIP Portal', body: 'For signed-in buyers: your full profile, proof-of-funds upload, deals matched to your buy box, and — for fund buyers — the deals sent to your fund.' },
+          { href: '/managed-dispo', icon: '📣', title: 'Managed Disposition', body: 'Hand a deal to the platform team to market for you, on terms agreed in writing before anything is sent. Your requests and their status stay visible in your account.' },
+          { href: '/title-companies', icon: '🏛️', title: 'Title Company Directory', body: 'Find a title company that works with investors, or submit your own company for listing — submissions are reviewed by the operator before they appear.' },
+          { href: '/agents', icon: '🤝', title: 'Agents — Pocket Listings', body: 'Licensed agents can submit a pocket listing for review. Nothing is published from a submission until the operator has reviewed it.' },
+          { href: '/distressed-finder', icon: '🚨', title: 'Distressed Finder', body: 'The distressed-property lanes — foreclosure, probate, eviction, code violations and more — each one pointing at the official source it came from.' },
+          { href: '/join', icon: '🚪', title: 'Join — Every Role', body: 'Wholesaler, buyer, property owner, title company, referrer, lender, and real estate agent each have their own free door in — vendors join the directory from the link at the top of this page.' },
+        ].map((s) => (
+          <div key={s.href + s.title} style={panel}>
+            <div style={{ fontSize: 16, fontWeight: 700, color: '#fff' }}>{s.icon} {s.title}</div>
+            <p style={{ fontSize: 13.5, color: '#cbd5e1', margin: '8px 0 10px', lineHeight: 1.6 }}>{s.body}</p>
+            <a href={s.href} style={{ color: '#6ee7b7', fontSize: 13.5, fontWeight: 700 }}>Open {s.title} →</a>
+          </div>
+        ))}
+      </div>
+      <p style={{ ...sub, marginTop: 12 }}>
+        Two services are signed-in workspaces rather than public pages, so they are named here instead of
+        linked: the <strong style={{ color: '#e2e8f0' }}>JV Board and JV Deal Room</strong>, where partners
+        split deals from their own offices, and the <strong style={{ color: '#e2e8f0' }}>Vendor Marketplace</strong>,
+        where a signed-in wholesaler sends bid requests to operator-verified vendors and reads their answers.
+        Both open from the office sidebar once you are signed in.
+      </p>
+
       <h2 style={h2}>How a deal flows through the office</h2>
       <p style={sub}>Find → Qualify → Contract → Market → Show → Close → Track. One deal record from the first knock to the funded wire — nothing re-typed, nothing lost between apps.</p>
 

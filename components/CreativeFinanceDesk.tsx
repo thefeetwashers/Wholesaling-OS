@@ -299,7 +299,7 @@ export default function CreativeFinanceDesk() {
   const ex = WORKED_EXAMPLE;
 
   return (
-    <section style={{ background: '#fff', color: '#0f172a', border: '1px solid #e2e8f0', borderRadius: 10, padding: 16, marginTop: 22 }}>
+    <section id="creative-finance" style={{ background: '#fff', color: '#0f172a', border: '1px solid #e2e8f0', borderRadius: 10, padding: 16, marginTop: 22 }}>
       <h2 style={{ fontSize: 19, margin: '0 0 4px' }}>Creative Finance Desk — run the structures before you offer one</h2>
       <p style={{ fontSize: 13.5, color: '#475569', margin: '0 0 6px', maxWidth: 720 }}>
         Creative finance solves seller problems a bank loan cannot: low equity, a low existing rate worth keeping, a

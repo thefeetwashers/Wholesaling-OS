@@ -3,6 +3,8 @@
 import { useEffect, useState } from 'react';
 import { supabaseConfigured } from '../lib/supabase';
 import { loadVendors, saveVendor, deleteVendor, setVendorPinned, categoryLabel, VENDOR_CATEGORIES, type VendorRow } from '../lib/vendors';
+import VendorBidModal from './VendorBidModal';
+import MyBidRequests from './MyBidRequests';
 
 // Slice 39 — My Lenders & Vendors. The wholesaler's own address book
 // of funding contacts and trades, stored privately under RLS
@@ -19,6 +21,11 @@ export default function VendorDirectory({ userId }: { userId: string | null }) {
   const [mode, setMode] = useState<'local' | 'synced'>('local');
   const [msg, setMsg] = useState('');
   const [confirming, setConfirming] = useState<string | null>(null);
+  // Slice 182 — the marketplace bid door (see the section at the
+  // bottom of this component): showBid mirrors the pattern the
+  // modal's original home used — the sent-bids list reloads when
+  // the modal closes.
+  const [showBid, setShowBid] = useState(false);
 
   useEffect(() => {
     if (userId && supabaseConfigured) {
@@ -130,6 +137,36 @@ export default function VendorDirectory({ userId }: { userId: string | null }) {
           ))}
         </ul>
       )}
+      {/* Slice 182 (audit gap 1) — the Vendor Marketplace door.
+          VendorBidModal and MyBidRequests were mounted only inside
+          the homepage calculator, which renders only for signed-out
+          visitors — so the requester's half of the marketplace
+          (Slice 173) could never appear for the signed-in
+          wholesalers it serves. It lives here now, in the directory
+          view's own home: send a bid request to an operator-verified
+          vendor, and read the vendor's answer on each request you
+          sent. Nothing new was built — the existing modal and list
+          were given the door they were missing. */}
+      <div style={{ background: '#0f172a', border: '1px solid rgba(148,163,184,0.25)', borderRadius: 10, padding: 14, marginTop: 16 }}>
+        <strong style={{ fontSize: 14 }}>🧰 Vendor Marketplace — verified vendors &amp; bid requests</strong>
+        <p style={{ fontSize: 13, color: '#cbd5e1', margin: '6px 0 10px' }}>
+          Separate from your private address book above: these are the vendors the operator has
+          verified into the marketplace directory. Send one a bid request for a property, and their
+          answer — accepted, declined, or bid sent — shows on your sent list below. A vendor who has
+          not been verified yet cannot be picked, and no request is sent to anyone you did not choose.
+        </p>
+        {userId ? (
+          <button type="button" onClick={() => setShowBid(true)} style={{ background: '#059669', color: '#fff', border: 'none', borderRadius: 8, padding: '9px 16px', fontSize: 13.5, fontWeight: 700, cursor: 'pointer' }}>
+            Request a bid from a verified vendor
+          </button>
+        ) : (
+          <p style={{ fontSize: 13, color: '#94a3b8', margin: 0 }}>Sign in to send a bid request — requests are tied to your account.</p>
+        )}
+        {userId && <MyBidRequests userId={userId} refreshKey={showBid} />}
+        {showBid && userId && (
+          <VendorBidModal userId={userId} onClose={() => setShowBid(false)} />
+        )}
+      </div>
     </section>
   );
 }

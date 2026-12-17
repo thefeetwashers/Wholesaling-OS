@@ -190,7 +190,25 @@ export default function PortalHome({ userId }: { userId: string | null }) {
             </div>
           )}
           {role === 'wholesaler' && <WholesalerDashboard userId={userId} />}
-          {role === 'buyer' && <><BuyerProofCard userId={userId} /><BuyerPortal userId={userId} /><BuyerOffers userId={userId} /></>}
+          {role === 'buyer' && <><BuyerProofCard userId={userId} /><BuyerPortal userId={userId} /><BuyerOffers userId={userId} />
+            {/* Slice 182 (audit gap 3) — the buyer desk never linked
+                the Cash Buyer VIP Portal, where the fuller buyer
+                profile, proof-of-funds upload, matched deals, and
+                the fund's deals-sent-to-you inbox live. One labeled
+                door, naming what is behind it. */}
+            <div style={{ background: '#0f172a', border: '1px solid rgba(148,163,184,0.25)', borderRadius: 10, padding: '12px 14px', marginTop: 14 }}>
+              <div style={{ fontSize: 15, fontWeight: 700, color: '#fff' }}>💎 Your Cash Buyer VIP Portal</div>
+              <p style={{ fontSize: 13, color: '#cbd5e1', margin: '4px 0 10px' }}>
+                Your full buyer profile and private contact settings, your proof-of-funds upload,
+                the published deals matched to your buy box, and — for fund buyers — the deals
+                wholesalers sent to your fund, with your Interested / Pass answer. It is the same
+                account and the same buy box as this desk.
+              </p>
+              <a href="/vip" style={{ display: 'inline-block', background: '#059669', color: '#fff', borderRadius: 8, padding: '9px 16px', fontSize: 13.5, fontWeight: 700, textDecoration: 'none' }}>
+                Open the Cash Buyer VIP Portal
+              </a>
+            </div>
+          </>}
           {role === 'seller' && <SellerPortal userId={userId} />}
           {role === 'title' && <TitlePortal userId={userId} />}
           {role === 'referrer' && <ScoutPortal userId={userId} role={role} />}
@@ -1190,7 +1208,9 @@ function TitlePortal({ userId }: { userId: string }) {
     <div>
       <h3>Title Company Portal</h3>
       <p style={{ fontSize: 13 }}>
-        Link your company listing: paste the company ID from the Titles directory.{' '}
+        Link your company listing: paste the company ID from the{' '}
+        <a href="/title-companies" style={{ color: '#7dd3fc' }}>Title Company Directory</a> — that page is
+        also where a company is submitted for listing.{' '}
         <input placeholder="Title company ID" value={claimId} onChange={(e) => setClaimId(e.target.value)} style={{ width: '100%', maxWidth: 280, boxSizing: 'border-box' }} />{' '}
         <button onClick={async () => {
           try { await claimTitleCompany(claimId, userId); setMsg('Company linked to your account.'); setClaimId(''); refresh(); }
