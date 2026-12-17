@@ -39,6 +39,9 @@ export const SHELL_VIEWS: ShellView[] = [
   // loads it from the same loader the inbox renders). The
   // homepage promise names this surface ("their offers inbox").
   { key: 'offersinbox', label: 'Offers Inbox', icon: '📥', group: 'Pipeline' },
+  // Slice 178 — Follow-ups Due: the sequence steps the
+  // wholesaler owes today or earlier, across their own leads.
+  { key: 'followups', label: 'Follow-ups Due', icon: '⏰', group: 'Pipeline' },
   // Slice 129 — the JV Split calculator lives in Pipeline, next to
   // the contracts it feeds (it prints the existing JV agreement).
   { key: 'jvcalc', label: 'JV Split', icon: '🧮', group: 'Pipeline' },

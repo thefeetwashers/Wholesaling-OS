@@ -86,6 +86,7 @@ import { fetchMarketplaceCounts } from '../lib/marketplace-stats';
 import { fetchMyPublishedDealById } from '../lib/published-deals';
 import { CONTRACT_PREFILL_HANDOFF_KEY, fetchMyDealOfferCounts } from '../lib/deal-offers';
 import OffersInbox from '../components/OffersInbox';
+import FollowUpsDue from '../components/FollowUpsDue';
 import { getProfileAccess, hasAccess, type ProfileAccess } from '../lib/access';
 import { loadMyProfile } from '../lib/portals';
 
@@ -455,7 +456,7 @@ export default function Home() {
 
   return (
     <div>
-      <p className="ws-buildtag">WholesalingOS — Production Build, Slice 177</p>
+      <p className="ws-buildtag">WholesalingOS — Production Build, Slice 178</p>
       {/* Slice 132, Part 5 — landing nav. Join goes to /join; Sign in
           goes to #signin, exactly the way the app already reaches
           sign-in (the AuthPanel lives in the #signin block below,
@@ -712,6 +713,9 @@ export default function Home() {
             )}
             {view === 'offersinbox' && userId && (
               <div id="offersinbox"><OffersInbox userId={userId} /></div>
+            )}
+            {view === 'followups' && userId && (
+              <div id="followups"><FollowUpsDue userId={userId} /></div>
             )}
             {view === 'buyers' && (
               <div id="buyers"><Buyers userId={userId} userEmail={userEmail} /></div>

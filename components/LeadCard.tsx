@@ -7,6 +7,7 @@ import { ageLabel } from '../lib/match';
 import type { OutreachIdentity } from '../lib/outreach-identity';
 import { EMPTY_IDENTITY } from '../lib/outreach-identity';
 import { LeadFindProperty } from './FindProperty';
+import LeadActivity from './LeadActivity';
 import {
   LEAD_STATUS_LABELS,
   composeOutreach,
@@ -352,6 +353,13 @@ export default function LeadCard({
       </div>
       {lead.list_source && (
         <div style={{ fontSize: 12, color: '#94a3b8', marginTop: 6 }}>via {lead.list_source}</div>
+      )}
+      {/* Slice 178 — the lead's activity timeline (the first
+          reader of public.lead_events) + its follow-up
+          sequence panel, on the lead's own card. Renders only
+          with a signed-in owner id and a saved lead id. */}
+      {userId && lead.id && (
+        <LeadActivity lead={lead} userId={userId} todayISO={todayISO} onLeadUpdated={onLeadUpdated} />
       )}
       {footer}
     </div>
