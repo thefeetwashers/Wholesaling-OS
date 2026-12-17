@@ -15,12 +15,13 @@
 // in the URL and stashed by /join as 'ws_invite_ref' — no
 // attribution system reads it yet, and none is claimed.
 //
-// The QR code uses the SAME goqr.me format already verified
-// live for the probate letter:
-//   https://api.qrserver.com/v1/create-qr-code/?size=200x200&margin=8&data=<encoded>
-// No OBL buyer data is copied or used anywhere in this flow,
-// and no email is sent: the wholesaler pastes the link into
-// their own texts, emails, social posts, or OBL deal notes.
+// The QR code is generated LOCALLY by the in-repo `qrcode`
+// package (Slice 177 — it replaces the old goqr.me image URL,
+// so showing a QR makes no outside service call;
+// the encoded data is exactly the same invite link). No OBL
+// buyer data is copied or used anywhere in this flow, and no
+// email is sent: the wholesaler pastes the link into their
+// own texts, emails, social posts, or OBL deal notes.
 
 export const BUYER_INVITE_BASE =
   'https://wholesalingos.thefeetwashers.com/join?role=buyer';
@@ -32,9 +33,17 @@ export function buildBuyerInviteLink(publicSlug?: string | null): string {
   return slug ? `${BUYER_INVITE_BASE}&ref=${encodeURIComponent(slug)}` : BUYER_INVITE_BASE;
 }
 
-// QR image URL for an invite link (goqr.me, verified live for
-// the probate letter). The caller always shows the text URL
-// under the QR as fallback.
-export function buyerInviteQrUrl(inviteLink: string): string {
-  return `https://api.qrserver.com/v1/create-qr-code/?size=200x200&margin=8&data=${encodeURIComponent(inviteLink)}`;
+// QR image for an invite link, generated in the browser by
+// the `qrcode` package — a data URL, not a remote image. The
+// code encodes exactly the invite link, nothing else. The
+// caller always shows the text URL under the QR as fallback,
+// and an empty string (generation failed) reads as "no QR —
+// use the link".
+export async function buyerInviteQrDataUrl(inviteLink: string): Promise<string> {
+  try {
+    const QRCode = (await import('qrcode')).default;
+    return await QRCode.toDataURL(inviteLink, { width: 400, margin: 2 });
+  } catch {
+    return '';
+  }
 }

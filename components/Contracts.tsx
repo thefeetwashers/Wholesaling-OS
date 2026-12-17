@@ -5,6 +5,7 @@ import { supabaseConfigured } from '../lib/supabase';
 import { dealFromContract, loadDeals, saveDeal, type DealRow } from '../lib/deals';
 import { sellerView, buyerView, titlePackage, canSignBC, buildTransactionalNote, buildTitleEscrowLetter, buildReferralFeeNotice, buildTermSheet, addBusinessDays, referralFeeAmount, FUNDING_MERGE_TAGS, type DealContract, type SigStatus, type FundingPacketFields } from '../lib/contracts';
 import { loadMyFundingRequests, loadDirectFundingRequests, loadFundingRequestHistory, countMatchedLenders, setFundingRequestStatus, setFundingFee, setFundingRateTerm, markFeePaid, OPERATOR_EMAIL, FUNDING_STATUSES, type FundingRequest, type FundingStatus, type FundingStatusHistory } from '../lib/funding';
+import { documentEmailConfigured, sendDocumentEmail, DOCUMENT_PROVIDER_LABELS } from '../lib/document-send';
 
 const EMPTY: DealContract = {
   property_address: '', city: '', state: '', seller_name: '', buyer_name: '',
@@ -79,6 +80,22 @@ export default function Contracts({ userId, userEmail }: { userId: string | null
   const [packetFor, setPacketFor] = useState<string | null>(null);
   const [packetText, setPacketText] = useState('');
   const [packetTags, setPacketTags] = useState<{ tag: string; value: string }[]>([]);
+  // Slice 177 — packet delivery: the request the open packet was
+  // generated from, the recipient (prefilled from that request's
+  // stored title_officer_email at Generate time, editable before
+  // sending), whether the caller's own email provider is keyed
+  // for document sends, and the send state.
+  const [packetRequest, setPacketRequest] = useState<FundingRequest | null>(null);
+  const [packetRecipient, setPacketRecipient] = useState('');
+  const [packetEmailCfg, setPacketEmailCfg] = useState<boolean | null>(null);
+  const [packetSending, setPacketSending] = useState(false);
+  const [packetSendMsg, setPacketSendMsg] = useState('');
+
+  useEffect(() => {
+    let cancelled = false;
+    documentEmailConfigured().then((v) => { if (!cancelled) setPacketEmailCfg(v); }).catch(() => {});
+    return () => { cancelled = true; };
+  }, []);
   const isOperator = userEmail === OPERATOR_EMAIL;
 
   useEffect(() => {
@@ -156,7 +173,9 @@ export default function Contracts({ userId, userEmail }: { userId: string | null
       <p style={{ fontSize: 13, color: '#94a3b8' }}>
         Step 1 A-B to seller at verbal agreement (price only). Step 2 JV between wholesalers BEFORE marketing.
         Step 3 B-C to buyer ONLY after A-B is Signed. Step 4 title package via email handoff.
-        Sending is a copy/mailto composer + manual status — no auto-send. Sign by typed name inside your portal,
+        Contract sending is a copy/mailto composer + manual status — no auto-send. The transactional
+        funding packet below is the one exception: it can be emailed to the title officer from inside
+        this page, through your own email provider, when you tap Send. Sign by typed name inside your portal,
         with a timestamped record.
         <strong> Attorney review required before use.</strong>
       </p>
@@ -276,6 +295,9 @@ export default function Contracts({ userId, userEmail }: { userId: string | null
                         { tag: '{{maturity_date}}', value: fields.financing_type === 'transactional' ? addBusinessDays(fields.closing_date, 3) : 'to be agreed with the lender' },
                       ]);
                       setPacketFor(r.id || null);
+                      setPacketRequest(r);
+                      setPacketRecipient(r.title_officer_email || '');
+                      setPacketSendMsg('');
                     }}
                   >
                     Generate Transactional Funding Packet
@@ -445,6 +467,74 @@ export default function Contracts({ userId, userEmail }: { userId: string | null
                 This is a template packet, not a signed note and not a funding confirmation. No
                 signature is rendered here — signatures happen on paper, after attorney review.
               </p>
+              {/* Slice 177 — deliver the packet from inside the
+                  portal: the server rebuilds it from the stored
+                  request and sends it through the SENDER's own
+                  email provider to the title officer. The
+                  recipient starts as the request's stored title
+                  officer email and can be corrected before
+                  sending; the address actually used is written
+                  into the request's status history by the route. */}
+              <div style={{ marginTop: 12, borderTop: '1px solid rgba(148,163,184,0.3)', paddingTop: 12 }}>
+                <p style={{ fontSize: 13, margin: '0 0 6px' }}>
+                  <strong>Email this packet to the title officer</strong> — sent through your own email
+                  provider (Resend, SendGrid, or SES from My Providers), never a shared account. The
+                  packet is rebuilt from the saved request when you send, so it always matches the
+                  record — edits typed into the preview above are not what is sent.
+                </p>
+                {packetEmailCfg === false ? (
+                  <p style={{ fontSize: 13, color: '#94a3b8', margin: 0 }}>
+                    Email sending from inside the portal is not connected for your account yet — connect
+                    your own email provider in My Providers and this packet can be sent from here. Until
+                    then, use Print or Download above and email it from your own mail app.
+                  </p>
+                ) : (
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                    <input
+                      type="email"
+                      value={packetRecipient}
+                      onChange={(e) => setPacketRecipient(e.target.value)}
+                      placeholder="Title officer email"
+                      style={{ minWidth: 260 }}
+                    />
+                    <button
+                      disabled={packetSending || !packetFor || !packetRecipient.trim()}
+                      onClick={async () => {
+                        if (!packetFor) return;
+                        setPacketSending(true);
+                        setPacketSendMsg('');
+                        const result = await sendDocumentEmail({
+                          kind: 'funding_packet',
+                          recordId: packetFor,
+                          recipient: packetRecipient.trim(),
+                        });
+                        if (!result.ok) {
+                          setPacketSendMsg(`Not sent: ${result.error || 'the send did not complete.'}`);
+                        } else {
+                          const provider = result.provider ? DOCUMENT_PROVIDER_LABELS[result.provider] || result.provider : 'your email provider';
+                          setPacketSendMsg(
+                            `Sent to ${result.to || packetRecipient.trim()} through your own ${provider} account.` +
+                            (result.logged
+                              ? ' The send is recorded in this request\'s status history below.'
+                              : ' The email went out, but the history note could not be saved — the send itself is real; note it in the history by hand if you need it there.'),
+                          );
+                          if (result.logged) setHistoryVersion((v) => v + 1);
+                        }
+                        setPacketSending(false);
+                      }}
+                    >
+                      {packetSending ? 'Sending…' : 'Send packet to title officer'}
+                    </button>
+                    {packetRequest && !packetRequest.title_officer_email && (
+                      <span style={{ fontSize: 12, color: '#fbbf24' }}>
+                        This request has no title officer email saved — the address you type is used for
+                        this send only and is recorded in the history; it is not saved back onto the request.
+                      </span>
+                    )}
+                  </div>
+                )}
+                {packetSendMsg && <p style={{ fontSize: 13, margin: '8px 0 0' }}>{packetSendMsg}</p>}
+              </div>
             </div>
           )}
         </section>

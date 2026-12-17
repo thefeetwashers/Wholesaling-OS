@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { supabaseConfigured } from '../lib/supabase';
 import { loadTitleCompanies, type TitleCompanyRow } from '../lib/directories';
+import { CopyTextButton } from './FindProperty';
 
 // Title directory, ported from the old prototype. The SEEDS below are
 // built-in examples, shown only in the signed-out / unconfigured case
@@ -66,8 +67,15 @@ export default function Titles({ userId }: { userId: string | null }) {
       <p style={{ fontSize: 13, color: '#94a3b8' }}>
         Run a title company? <a href="/title-companies" style={{ color: '#93c5fd' }}>Submit your company for this directory</a> — a submission appears here only after operator review.
       </p>
+      {userId && (
+        <p style={{ fontSize: 13, color: '#94a3b8' }}>
+          Working a closing? You don&apos;t have to re-type a company from here: on an offer&apos;s Closing
+          tracker (Acquisition Desk), the title company field now has a directory picker that fills the
+          name in for you — and the Copy name button on each row above carries it anywhere else.
+        </p>
+      )}
       <ul>
-        {shown.map((t) => <li key={t.name}><strong>{t.name}</strong> {t.states.length ? `— ${t.states.join(', ')}` : ''} {t.website ? <a href={t.website} target="_blank" rel="noreferrer">{t.website}</a> : ''} — {t.notes}{loadState === 'seed' && <><br /><span style={{ fontSize: 12, color: '#fbbf24' }}>example — not a database record</span></>}{(t as { id?: string }).id ? <><br /><span style={{ fontSize: 12, color: '#94a3b8' }}>Database record ID: {(t as { id?: string }).id}</span></> : ''}</li>)}
+        {shown.map((t) => <li key={t.name}><strong>{t.name}</strong> {t.states.length ? `— ${t.states.join(', ')}` : ''} {t.website ? <a href={t.website} target="_blank" rel="noreferrer">{t.website}</a> : ''} — {t.notes}{' '}<CopyTextButton text={t.name} label="Copy name" style={{ fontSize: 12, padding: '2px 8px' }} />{loadState === 'seed' && <><br /><span style={{ fontSize: 12, color: '#fbbf24' }}>example — not a database record</span></>}{(t as { id?: string }).id ? <><br /><span style={{ fontSize: 12, color: '#94a3b8' }}>Database record ID: {(t as { id?: string }).id}</span></> : ''}</li>)}
         {added.map((t) => <li key={t.name}><strong>{t.name}</strong> — {t.states} — <em>unverified user addition</em></li>)}
       </ul>
       <input placeholder="Add a title company you verified yourself" value={name} onChange={(e) => setName(e.target.value)} style={{ marginRight: 8 }} />

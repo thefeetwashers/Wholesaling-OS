@@ -29,6 +29,8 @@ import { loadMyBuyBox, saveMyBuyBox, CONDITION_OPTIONS, STRATEGY_OPTIONS, CLOSIN
 import { BUYER_TYPES, normalizeBuyerType } from '../lib/buyer-types';
 import StateCountyFilter from './StateCountyFilter';
 import BuyerInviteLink from './BuyerInviteLink';
+import { loadMyStorefront } from '../lib/storefront';
+import { buildBuyerInviteLink } from '../lib/invite-link';
 import BuyerPofStatus from './BuyerPofStatus';
 
 const OBL_HOME_URL = 'https://openbuyerslist.com/';
@@ -97,6 +99,27 @@ export default function BuyerNetworks({ userId }: { userId: string }) {
   const [banner, setBanner] = useState('');
   const [saving, setSaving] = useState(false);
   const [copied, setCopied] = useState(false);
+  // Slice 177 — the invite link at the point of the OpenBuyersList
+  // buttons themselves (P-FUND-2): the wholesaler posting on OBL
+  // can copy their own invite link right here instead of hunting
+  // for the block further down. Same link the BuyerInviteLink
+  // block below builds — one source, two doors.
+  const [inviteLink, setInviteLink] = useState('');
+  const [inviteCopied, setInviteCopied] = useState(false);
+  useEffect(() => {
+    let on = true;
+    loadMyStorefront(userId)
+      .then((sf) => { if (on) setInviteLink(sf?.public_slug ? buildBuyerInviteLink(sf.public_slug) : ''); })
+      .catch(() => { if (on) setInviteLink(''); });
+    return () => { on = false; };
+  }, [userId]);
+  const copyInviteLink = () => {
+    if (!inviteLink || !navigator.clipboard?.writeText) return;
+    navigator.clipboard.writeText(inviteLink).then(
+      () => { setInviteCopied(true); setTimeout(() => setInviteCopied(false), 3000); },
+      () => {},
+    );
+  };
 
   useEffect(() => {
     loadMyBuyBox(userId)
@@ -243,6 +266,17 @@ export default function BuyerNetworks({ userId }: { userId: string }) {
         <a href={OBL_HOME_URL} target="_blank" rel="noreferrer" style={{ ...linkButtonStyle, background: '#fff', color: '#0f172a', border: '1px solid #cbd5e1' }}>
           Join or post on OpenBuyersList
         </a>
+        {/* Slice 177 — posting on OBL? Your own invite link is
+            right here, where the OBL buttons are. */}
+        {inviteLink ? (
+          <button type="button" onClick={copyInviteLink} style={{ ...linkButtonStyle, background: '#065f46', cursor: 'pointer' }}>
+            {inviteCopied ? 'Invite link copied ✓' : 'Copy my invite link (for your OBL post)'}
+          </button>
+        ) : (
+          <span style={{ fontSize: 12.5, color: '#94a3b8', alignSelf: 'center' }}>
+            Your invite link appears here once your storefront link is set up (next block down).
+          </span>
+        )}
       </div>
       <p style={{ fontSize: 13, color: '#cbd5e1', margin: '0 0 12px' }}>
         Institutional buyers (hedge funds) don&apos;t take deal blasts — they buy through their own

@@ -23,6 +23,7 @@ import {
   signDealDocument,
   loadBuyerDeals,
   loadFileMilestones,
+  addTitleMilestone,
   loadBuyerRecord,
   loadMyProofOfFunds,
   setMyProofOfFunds,
@@ -43,6 +44,7 @@ import {
 import { buyerTier, completionRatePct, compareBuyerTierSummaries, type BuyerTierSummary } from '../lib/buyer-tiers';
 import { boxLiveness } from '../lib/match';
 import ScoutPortal, { ScoutClaimBoard, MyClaimedLeads } from './ScoutPortal';
+import { TITLE_MILESTONE_NAMES } from '../lib/closing-checklist';
 import BuyerProofCard from './BuyerProofCard';
 // Slice 172 — the buyer's My Offers on published deals (deal_offers),
 // mounted under the buyer portal on this signed-in home. A separate
@@ -1146,11 +1148,44 @@ function TitlePortal({ userId }: { userId: string }) {
   const [claimId, setClaimId] = useState('');
   const [msg, setMsg] = useState('');
   const [milestones, setMilestones] = useState<Record<string, { milestone_name: string; logged_at: string }[]>>({});
+  // Slice 177 — milestone write-back state: an optional note
+  // (starts EMPTY, shared across this portal's files) and the
+  // file currently being written to.
+  const [msNote, setMsNote] = useState('');
+  const [msBusy, setMsBusy] = useState('');
   const refresh = () => {
     loadTitleLink(userId).then(setLink).catch(() => setLink({ companies: [], files: [] }));
     loadMyTitleCompanies(userId).then(setMyCompanies).catch(() => setMyCompanies([]));
   };
   useEffect(refresh, [userId]);
+
+  // Slice 177 — record one milestone on a file assigned to the
+  // caller's claimed company. The write runs through the
+  // add_my_title_milestone RPC, which fences on the claim; the
+  // row lands under the wholesaler's owner_id, so their closing
+  // checklist reads it back with no further step. Milestones
+  // are append-only — a step recorded here is never edited or
+  // removed from this portal.
+  const recordMilestone = async (fileId: string, name: string) => {
+    setMsBusy(fileId);
+    setMsg('');
+    try {
+      await addTitleMilestone(fileId, name, msNote);
+      const ms = await loadFileMilestones(fileId).catch(() => null);
+      if (ms) setMilestones((prev) => ({ ...prev, [fileId]: ms }));
+      setMsNote('');
+      setMsg(`Milestone recorded: ${name}. The wholesaler sees it on this file's closing checklist, marked as recorded by your company.`);
+    } catch (e) {
+      const raw = e instanceof Error ? e.message : 'The milestone could not be recorded.';
+      setMsg(
+        /could not find the function|PGRST202/i.test(raw)
+          ? 'Milestone recording is not set up on this deployment yet — it arrives with a database update (migration 20261216240000). Nothing was recorded.'
+          : raw,
+      );
+    } finally {
+      setMsBusy('');
+    }
+  };
   return (
     <div>
       <h3>Title Company Portal</h3>
@@ -1187,10 +1222,50 @@ function TitlePortal({ userId }: { userId: string }) {
                     catch { setMsg('Could not load milestones for that file.'); }
                   }}>View milestones</button>
                   {milestones[f.id] && (
-                    <ul>
-                      {milestones[f.id].length === 0 ? <li>No milestones logged yet.</li> :
-                        milestones[f.id].map((m, i) => <li key={i}>{m.milestone_name} — {new Date(m.logged_at).toLocaleString()}</li>)}
-                    </ul>
+                    <>
+                      <ul>
+                        {milestones[f.id].length === 0 ? <li>No milestones logged yet.</li> :
+                          milestones[f.id].map((m, i) => <li key={i}>{m.milestone_name} — {new Date(m.logged_at).toLocaleString()}</li>)}
+                      </ul>
+                      {/* Slice 177 — the write-back: steps this
+                          company can still record on this file.
+                          Only the names the wholesaler's closing
+                          checklist reads are offered, and only
+                          the ones not already recorded. */}
+                      {(() => {
+                        const recorded = new Set(milestones[f.id].map((m) => m.milestone_name));
+                        const remaining = TITLE_MILESTONE_NAMES.filter((n) => !recorded.has(n));
+                        if (remaining.length === 0) {
+                          return <p style={{ margin: '4px 0 0' }}>Every closing step is recorded on this file.</p>;
+                        }
+                        return (
+                          <div style={{ marginTop: 4 }}>
+                            <span>Record a step on this file: </span>
+                            <input
+                              placeholder="Optional note (e.g. commitment issued)"
+                              value={msNote}
+                              onChange={(e) => setMsNote(e.target.value)}
+                              style={{ width: '100%', maxWidth: 300, boxSizing: 'border-box', margin: '4px 0' }}
+                            />
+                            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                              {remaining.map((n) => (
+                                <button
+                                  key={n}
+                                  disabled={msBusy === f.id}
+                                  onClick={() => void recordMilestone(f.id, n)}
+                                >
+                                  {msBusy === f.id ? 'Recording…' : `Record: ${n}`}
+                                </button>
+                              ))}
+                            </div>
+                            <p style={{ margin: '4px 0 0', color: '#94a3b8' }}>
+                              Recording is permanent and is marked with your company&apos;s name — the
+                              wholesaler sees the step, the time, and that your company recorded it.
+                            </p>
+                          </div>
+                        );
+                      })()}
+                    </>
                   )}
                 </li>
               ))}

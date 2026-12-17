@@ -12,6 +12,7 @@ import {
   type PropertyLookupResult,
 } from '../lib/property-lookup';
 import PropertyMap from './PropertyMap';
+import { CopyTextButton } from './FindProperty';
 import type { CorporateBuyerRow } from '../lib/corporate-buyers';
 import { groupRepeatCorporateBuyers, type RepeatCorporateBuyer } from '../lib/corporate-buyers';
 import { loadMyStorefront } from '../lib/storefront';
@@ -96,6 +97,13 @@ export default function PropertyLookup({ userId, onResult }: { userId: string | 
   // for parcels.
   const [inviteSlug, setInviteSlug] = useState<string | null>(null);
   const [copiedResearchRow, setCopiedResearchRow] = useState<number | null>(null);
+  // Slice 177 — Sunbiz out-and-back on the research rows: the
+  // per-row finding the wholesaler types after checking Sunbiz
+  // (starts EMPTY), and which rows have been saved back as
+  // leads with that note.
+  const [researchNotes, setResearchNotes] = useState<Record<number, string>>({});
+  const [researchSavedRows, setResearchSavedRows] = useState<number[]>([]);
+  const [researchSavingRow, setResearchSavingRow] = useState<number | null>(null);
   useEffect(() => {
     if (!userId) return;
     let on = true;
@@ -198,6 +206,60 @@ export default function PropertyLookup({ userId, onResult }: { userId: string | 
       setMsg(`Added: ${leadAddress || rec.parcelId} is now in your Leads.`);
     } catch {
       setMsg('That lead could not be saved — check the connection and try again.');
+    }
+  }
+
+  // Slice 177 — the research rows' save-back (P-FUND-1): a
+  // county-roll OWNER row becomes a lead in the wholesaler's
+  // own pipeline, carrying the roll's real fields plus the
+  // finding they typed after the Sunbiz check, stamped into
+  // the lead's notes next to the provenance — the same
+  // saveAsLead pattern the parcel lookup above already uses.
+  // The repeat-BUYER rows deliberately get no save: the buyers
+  // list (cash_buyers) requires an email (NOT NULL) and the
+  // roll carries none — inventing one is not an option, so a
+  // buyer found here is saved only once a real contact exists,
+  // through the buyers desk itself.
+  async function saveResearchLead(r: CorporateBuyerRow, rowIndex: number) {
+    if (!userId) { setResearchMsg('Sign in to save a research row as a lead.'); return; }
+    setResearchSavingRow(rowIndex);
+    setResearchMsg('');
+    try {
+      const today = new Date().toISOString().slice(0, 10);
+      const countyName = countyByCode(researchCounty)?.name || '';
+      const typed = (researchNotes[rowIndex] || '').trim();
+      const provenance = `From the Florida Statewide Cadastral roll (FDOR Property Tax Oversight), county roll research pulled ${today}. The roll is a yearly snapshot published each August; the county appraiser is the live record. Just value on the record: ${money(r.justValue)}.`;
+      const leadAddress =
+        r.propertyAddress ||
+        (r.parcelId
+          ? `Parcel ${r.parcelId}${countyName ? ` — ${countyName} County, FL` : ''} (no street address on the state record)`
+          : '');
+      const savedLead = await saveLead(userId, {
+        property_address: leadAddress || undefined,
+        city: r.propertyCity || undefined,
+        state: 'FL',
+        zip: r.propertyZip || undefined,
+        county: countyName || undefined,
+        owner_name: r.ownerName || undefined,
+        parcel_id: r.parcelId || undefined,
+        year_built: r.yearBuilt !== null && r.yearBuilt !== undefined ? r.yearBuilt : undefined,
+        assessed_value: r.justValue !== null && r.justValue !== undefined ? r.justValue : undefined,
+        mailing_address: r.mailingAddress || undefined,
+        mailing_city: r.mailingCity || undefined,
+        mailing_state: r.mailingState || undefined,
+        mailing_zip: r.mailingZip || undefined,
+        status: 'new',
+        list_source: 'Property lookup — FL cadastral roll (Sunbiz research)',
+        consent_status: 'unknown',
+        notes: typed ? `${provenance}\n[Sunbiz research ${today}] ${typed}` : provenance,
+      });
+      if (!savedLead) { setResearchMsg('That lead could not be saved — sign-in sync is not configured on this deployment.'); return; }
+      setResearchSavedRows((prev) => [...prev, rowIndex]);
+      setResearchMsg(`Added: ${leadAddress || r.parcelId || r.ownerName} is now in your Leads${typed ? ' with your Sunbiz note on it' : ''}.`);
+    } catch {
+      setResearchMsg('That lead could not be saved — check the connection and try again.');
+    } finally {
+      setResearchSavingRow(null);
     }
   }
 
@@ -446,7 +508,8 @@ export default function PropertyLookup({ userId, onResult }: { userId: string | 
                     style={{ color: '#7dd3fc' }}
                   >
                     Check this buyer on Sunbiz (manual search — type the name) ↗
-                  </a>
+                  </a>{' '}
+                  <CopyTextButton text={b.buyerName} label="Copy this name for the Sunbiz search" style={{ fontSize: 12, padding: '3px 9px' }} />
                   <br />
                   <span style={{ fontSize: 12.5, color: '#94a3b8' }}>
                     The roll has no emails or phones — find the contact yourself via Sunbiz or the
@@ -490,7 +553,10 @@ export default function PropertyLookup({ userId, onResult }: { userId: string | 
                   style={{ color: '#7dd3fc' }}
                 >
                   Check this owner on Sunbiz (manual search — type the name) ↗
-                </a>
+                </a>{' '}
+                {r.ownerName && (
+                  <CopyTextButton text={r.ownerName} label="Copy this name for the Sunbiz search" style={{ fontSize: 12, padding: '3px 9px' }} />
+                )}
                 <br />
                 {/* Slice 133 — copy YOUR invite link to paste into
                     your own outreach to this owner. They register
@@ -507,6 +573,34 @@ export default function PropertyLookup({ userId, onResult }: { userId: string | 
                 <span style={{ fontSize: 12, color: '#94a3b8', marginLeft: 8 }}>
                   Paste it into your own outreach — they register themselves.
                 </span>
+                {/* Slice 177 — the save-back for this row: what
+                    the Sunbiz check found, saved onto a lead in
+                    the wholesaler's own pipeline. */}
+                <div style={{ marginTop: 8, borderTop: '1px solid #334155', paddingTop: 8 }}>
+                  {researchSavedRows.includes(i) ? (
+                    <span style={{ fontSize: 12.5, color: '#4ade80' }}>
+                      Saved to your Leads with {researchNotes[i]?.trim() ? 'your Sunbiz note' : 'the roll record'} — work it from there.
+                    </span>
+                  ) : (
+                    <>
+                      <input
+                        type="text"
+                        value={researchNotes[i] || ''}
+                        onChange={(e) => setResearchNotes((prev) => ({ ...prev, [i]: e.target.value }))}
+                        placeholder="What did the Sunbiz check find? (saved onto the lead)"
+                        style={{ width: '100%', maxWidth: 460, boxSizing: 'border-box', fontSize: 12.5, padding: '5px 8px' }}
+                      />{' '}
+                      <button
+                        type="button"
+                        onClick={() => void saveResearchLead(r, i)}
+                        disabled={researchSavingRow === i || !userId}
+                        style={{ marginTop: 6, fontSize: 12, padding: '4px 10px', borderRadius: 6, border: '1px solid #334155', background: '#0f172a', color: '#7dd3fc', cursor: 'pointer' }}
+                      >
+                        {researchSavingRow === i ? 'Saving…' : 'Save as a lead with my note'}
+                      </button>
+                    </>
+                  )}
+                </div>
               </div>
             ))}
           </div>

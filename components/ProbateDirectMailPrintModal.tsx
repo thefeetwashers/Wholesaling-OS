@@ -10,11 +10,13 @@
 // no-comma name).
 //
 // Rules this modal follows:
-//   * QR code: real goqr.me API format —
-//     https://api.qrserver.com/v1/create-qr-code/?size=200x200&margin=8&data=<encoded URL>
-//     (verified live 2026-11-16: HTTP 200, image/png, 200x200).
-//     The text URL prints under the QR as the fallback, and a
-//     failed image hides itself instead of printing broken.
+//   * QR code: generated LOCALLY by the in-repo qrcode package
+//     (Slice 177 — this replaces the old goqr.me image URL, so
+//     printing a letter makes no outside service call; the code
+//     encodes exactly the same storefront URL). The text URL
+//     prints under the QR as the fallback, and a failed or
+//     not-yet-generated image hides itself instead of printing
+//     broken.
 //   * QR + text URL are
 //     https://wholesalingos.thefeetwashers.com/sell/<own slug>?case=<case>
 //     from the signed-in wholesaler's own public_slug.
@@ -36,7 +38,8 @@
 //   * Name helpers live in lib/probate-import.ts and are guarded
 //     against no-comma names.
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import QRCode from 'qrcode';
 import { supabase } from '../lib/supabase';
 import { SCRIPT_TEMPLATES, mergeTemplate } from '../lib/scripts-data';
 import {
@@ -94,9 +97,19 @@ export default function ProbateDirectMailPrintModal({ lead, decisionMaker, userI
   const slug = profile?.public_slug?.trim() || '';
   const turnaround = profile?.turnaround_promise?.trim() || HONEST_TURNAROUND;
   const storefrontUrl = slug ? `${STOREFRONT_BASE}/sell/${slug}?case=${encodeURIComponent(lead.case_number)}` : '';
-  const qrUrl = storefrontUrl
-    ? `https://api.qrserver.com/v1/create-qr-code/?size=200x200&margin=8&data=${encodeURIComponent(storefrontUrl)}`
-    : '';
+  // Slice 177 — the QR is generated in the browser from the
+  // exact storefront URL (data URL, no outside call). Rendered
+  // at 200px in the letter; generated at 600px so print stays
+  // crisp.
+  const [qrDataUrl, setQrDataUrl] = useState('');
+  useEffect(() => {
+    if (!storefrontUrl) { setQrDataUrl(''); return; }
+    let live = true;
+    QRCode.toDataURL(storefrontUrl, { width: 600, margin: 2 })
+      .then((url) => { if (live) setQrDataUrl(url); })
+      .catch(() => { if (live) setQrDataUrl(''); });
+    return () => { live = false; };
+  }, [storefrontUrl]);
   const city = countyShort(lead.county);
   const address = lead.property_address?.trim() || '';
   const fullName = formatPersonName(decisionMaker.name);
@@ -247,9 +260,9 @@ export default function ProbateDirectMailPrintModal({ lead, decisionMaker, userI
           {storefrontUrl && (
             <div style={{ marginTop: 24, padding: 16, border: '1px solid #e2e8f0', borderRadius: 8, textAlign: 'center' }}>
               <div style={{ fontWeight: 600, marginBottom: 8 }}>See how we work — and send the property details online</div>
-              {!qrFailed && (
+              {!qrFailed && qrDataUrl && (
                 <img
-                  src={qrUrl}
+                  src={qrDataUrl}
                   alt="QR code linking to this wholesaler's storefront page for this case"
                   width={200}
                   height={200}

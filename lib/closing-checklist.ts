@@ -41,6 +41,14 @@ export const CLOSING_STEPS = [
   'Closed / funded',
 ] as const;
 
+// Slice 177 — every milestone name the checklist / Escrow desk
+// reads: the six steps above plus 'Insurance bound' (recorded
+// from Escrow.tsx). This is the exact vocabulary the title
+// company's write-back RPC (migration 20261216240000) accepts —
+// the two lists must stay identical, so the Title Portal offers
+// only names the wholesaler's checklist can read back.
+export const TITLE_MILESTONE_NAMES: string[] = [...CLOSING_STEPS, 'Insurance bound'];
+
 export function closingChecklist(file: ChecklistFile, milestoneNames: string[], now: Date = new Date()): ClosingChecklist {
   const has = (name: string) => milestoneNames.includes(name);
   const items: ChecklistItem[] = [];

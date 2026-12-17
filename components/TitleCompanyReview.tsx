@@ -40,15 +40,17 @@ import {
   loadTitleCompaniesByStatus,
   approveTitleCompany,
   rejectTitleCompany,
+  saveTitleCompanyVerificationNote,
   type TitleCompanyAdminRow,
 } from '../lib/title-companies';
+import { CopyTextButton } from './FindProperty';
 
 function isMissingSetup(err: unknown): boolean {
   const msg = err instanceof Error ? err.message : String(err ?? '');
   return /does not exist|relation .* does not exist|PGRST205|column .* does not exist|PGRST204/i.test(msg);
 }
 
-export default function TitleCompanyReview({ operatorEmail }: { userId: string; operatorEmail: string | null }) {
+export default function TitleCompanyReview({ userId, operatorEmail }: { userId: string; operatorEmail: string | null }) {
   const [pending, setPending] = useState<TitleCompanyAdminRow[]>([]);
   const [approved, setApproved] = useState<TitleCompanyAdminRow[]>([]);
   const [rejected, setRejected] = useState<TitleCompanyAdminRow[]>([]);
@@ -59,6 +61,12 @@ export default function TitleCompanyReview({ operatorEmail }: { userId: string; 
   const [msg, setMsg] = useState('');
   const [busyId, setBusyId] = useState<string | null>(null);
   const [confirmRejectId, setConfirmRejectId] = useState<string | null>(null);
+  // Slice 177 — the verification-note save-back (P-OPR-1): a
+  // per-row note (starts EMPTY), saved into the operator audit
+  // log when the operator taps Save note.
+  const [verifyNotes, setVerifyNotes] = useState<Record<string, string>>({});
+  const [noteBusyId, setNoteBusyId] = useState<string | null>(null);
+  const [noteSavedId, setNoteSavedId] = useState<string | null>(null);
 
   const load = async () => {
     setLoading(true);
@@ -163,9 +171,27 @@ export default function TitleCompanyReview({ operatorEmail }: { userId: string; 
     );
   }
 
+  const saveVerifyNote = async (r: TitleCompanyAdminRow) => {
+    const note = (verifyNotes[r.id] || '').trim();
+    if (!note) { setError('Type the verification note first — an empty note is not saved.'); return; }
+    setNoteBusyId(r.id);
+    setError('');
+    try {
+      await saveTitleCompanyVerificationNote(userId, r.id, note);
+      setNoteSavedId(r.id);
+      setVerifyNotes((prev) => ({ ...prev, [r.id]: '' }));
+      setMsg(`Verification note saved for ${r.name} — it is in the Operator Audit Log.`);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'The verification note could not be saved.');
+    } finally {
+      setNoteBusyId(null);
+    }
+  };
+
   const rowLine = (r: TitleCompanyAdminRow) => (
     <>
-      <strong>{r.name}</strong>
+      <strong>{r.name}</strong>{' '}
+      <CopyTextButton text={r.name} label="Copy name for the verification search" style={{ fontSize: 12, padding: '2px 8px' }} />
       {r.states && r.states.length ? ` — ${r.states.join(', ')}` : ''}
       {r.phone ? ` · ${r.phone}` : ''}
       {r.website ? (
@@ -181,6 +207,28 @@ export default function TitleCompanyReview({ operatorEmail }: { userId: string; 
         {r.portal_user ? ' · claimed by a title portal user' : ''}
       </span>
       {r.notes ? <div style={{ fontSize: 12.5, color: '#cbd5e1', marginTop: 2 }}>{r.notes}</div> : null}
+      {/* Slice 177 — the return leg: what the website check
+          found, saved back onto the operator's own record. */}
+      <div style={{ marginTop: 6 }}>
+        <textarea
+          value={verifyNotes[r.id] || ''}
+          onChange={(e) => setVerifyNotes((prev) => ({ ...prev, [r.id]: e.target.value }))}
+          rows={2}
+          placeholder="Verification note — what did you find checking this company? (saved to the Operator Audit Log)"
+          style={{ width: '100%', maxWidth: 520, boxSizing: 'border-box', background: '#0f172a', color: '#e2e8f0', border: '1px solid rgba(148,163,184,0.35)', borderRadius: 6, padding: '6px 8px', fontSize: 12.5 }}
+        />
+        <button
+          type="button"
+          onClick={() => void saveVerifyNote(r)}
+          disabled={noteBusyId === r.id || !(verifyNotes[r.id] || '').trim()}
+          style={{ fontSize: 12.5, padding: '3px 10px' }}
+        >
+          {noteBusyId === r.id ? 'Saving…' : 'Save verification note'}
+        </button>
+        {noteSavedId === r.id && (
+          <span style={{ marginLeft: 8, fontSize: 12.5, color: '#4ade80' }}>Saved to the Operator Audit Log.</span>
+        )}
+      </div>
     </>
   );
 

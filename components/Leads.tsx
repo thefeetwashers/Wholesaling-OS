@@ -262,7 +262,11 @@ export default function Leads({ userId, userEmail, onLeads, onDraftContract }: {
             {(() => { const eq = estimatedEquity(l); return eq ? ` · equity ≈ $${eq.equity.toLocaleString()} (${eq.pct}% of assessed)${eq.pct < 30 ? ' · ⚠️ thin equity — verify before spending' : ''}` : ''; })()}
             {(() => { const rf = rentFlag(l); return rf ? ` · rent $${Number(l.monthly_rent).toLocaleString()}/mo = ${rf.pct.toFixed(2)}% of asking${rf.clears ? ' · ✓ clears the 1% rule' : ' · under the 1% rule'}` : ''; })()}
             {(() => { const h = courtesyHold(tagsByLead[l.id || ''] || [], todayISO); return h ? <span style={{ color: '#fbbf24' }}> · 🤝 courtesy hold until {h.until}</span> : null; })()}
-            <ResearchLinks lead={l} />
+            <ResearchLinks
+              lead={l}
+              userId={userId && mode === 'synced' ? userId : null}
+              onNotesChanged={(notes) => onLeadNotesChanged(l, notes)}
+            />
             {userId && mode === 'synced' && l.id && !l.id.startsWith('local-') && (
               <LeadTags userId={userId} lead={l} tags={tagsByLead[l.id] || []}
                 onTagsChanged={refreshTags} onContactsChanged={onContactsChanged} />

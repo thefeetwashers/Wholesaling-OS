@@ -439,6 +439,33 @@ export async function loadFileMilestones(fileId: string): Promise<MilestoneRow[]
   return (data || []) as MilestoneRow[];
 }
 
+// Slice 177 — the claimed title company's milestone write-back
+// (P-TIT-1). The write runs through the SECURITY DEFINER RPC
+// add_my_title_milestone (migration 20261216240000, flagged in
+// its header as written-not-applied until the founder runs it):
+// the RPC fences on the file's title_company_id being a company
+// the CALLER has claimed (portal_user = auth.uid()), accepts
+// only the milestone names the closing checklist reads, and
+// stamps the row with the file's owner_id plus a server-side
+// attribution naming the company. Until the migration lands
+// the RPC does not exist and this throws — the portal shows
+// the honest not-set-up message, and no milestone is faked.
+export async function addTitleMilestone(
+  fileId: string,
+  milestoneName: string,
+  notes?: string | null,
+): Promise<void> {
+  if (!supabaseConfigured || !supabase) {
+    throw new Error('Supabase is not configured on this deployment, so nothing was recorded.');
+  }
+  const { error } = await supabase.rpc('add_my_title_milestone', {
+    p_file_id: fileId,
+    p_milestone_name: milestoneName,
+    p_notes: notes?.trim() ? notes.trim() : null,
+  });
+  if (error) throw error;
+}
+
 // ---- Slice 15: listing activation (found missing by the Oct 29 E2E test) ----
 // Escrow creates listings as visibility 'public' + status 'draft', and
 // nothing could activate them — so the buyer feed and public page could

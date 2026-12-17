@@ -28,6 +28,12 @@
 //     and never an address or agent contact (published deals do
 //     not carry them; the wholesaler fills those in from their
 //     own conversation with the agent).
+//   * Slice 177 (P-WHO-2) adds the research return leg: a
+//     "Found one out there?" form where the wholesaler types
+//     the address THEY verified on the research sites and
+//     starts the offer with it (source 'foreclosure', location
+//     from the desk's own search fields). The address is
+//     user-typed — still nothing is read off those sites.
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
@@ -112,6 +118,12 @@ export default function RealtorForeclosureDesk({
   const [zip, setZip] = useState('');
   const [city, setCity] = useState('');
   const [stateCode, setStateCode] = useState('');
+  // Slice 177 — the research return leg (P-WHO-2): the address
+  // of a property found on the research sites, typed by the
+  // wholesaler (starts EMPTY — nothing is ever read off those
+  // sites) and handed to the offer form through the desk's own
+  // onStartOffer prefill.
+  const [foundAddress, setFoundAddress] = useState('');
   const [deals, setDeals] = useState<AgentDeal[] | null>(null);
   const [loadError, setLoadError] = useState('');
 
@@ -177,8 +189,9 @@ export default function RealtorForeclosureDesk({
       <h3 style={{ fontSize: 15, margin: '0 0 6px' }}>Research foreclosures by area</h3>
       <p style={{ fontSize: 12.5, color: '#475569', margin: '0 0 8px' }}>
         Type a ZIP, or a city and state. These are research links — they open Zillow and Realtor.com foreclosure
-        search in a new tab. Nothing is copied or imported from those sites; anything you find there, you verify
-        and type into your own offer yourself.
+        search in a new tab. Nothing is copied or imported from those sites; when you find one, come back and
+        start your offer with it below — you verify what you found, and the address you type is the only thing
+        that carries over.
       </p>
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 2fr 1fr', gap: 10, maxWidth: 560 }}>
         <label style={{ fontSize: 13 }}>
@@ -220,6 +233,42 @@ export default function RealtorForeclosureDesk({
             Enter a 5-digit ZIP, or a city and a 2-letter state, to build the links.
           </span>
         )}
+      </div>
+
+      {/* Slice 177 — the return leg: a property found on the
+          research sites starts its offer from here, through the
+          same onStartOffer door the pocket listings use. */}
+      <div style={{ marginTop: 12, borderTop: '1px solid #e2e8f0', paddingTop: 10 }}>
+        <strong style={{ fontSize: 13.5 }}>Found one out there?</strong>
+        <p style={{ fontSize: 12.5, color: '#475569', margin: '4px 0 8px' }}>
+          Type the property&apos;s address as you verified it and start the offer — the address and the area
+          above land in the offer form, marked as a foreclosure lead. Nothing is pulled from the research
+          sites themselves, and no money is ever pre-filled.
+        </p>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+          <input
+            value={foundAddress}
+            onChange={(e) => setFoundAddress(e.target.value)}
+            placeholder="Property address you found (e.g. 123 Main St)"
+            style={{ ...inputStyle, flex: '1 1 260px', maxWidth: 420 }}
+          />
+          <button
+            type="button"
+            disabled={!foundAddress.trim()}
+            onClick={() =>
+              onStartOffer({
+                property_address: foundAddress.trim(),
+                city: city.trim() || undefined,
+                state: stateCode.trim() || undefined,
+                zip: zip.trim() || undefined,
+                source: 'foreclosure',
+              })
+            }
+            style={{ ...linkBtn, border: 'none', cursor: foundAddress.trim() ? 'pointer' : 'not-allowed', opacity: foundAddress.trim() ? 1 : 0.55 }}
+          >
+            Start an offer with this property
+          </button>
+        </div>
       </div>
 
       <h3 style={{ fontSize: 15, margin: '18px 0 6px' }}>Agent-posted pocket listings (live)</h3>

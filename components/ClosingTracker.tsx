@@ -27,8 +27,9 @@
 //     wholesaler aimed for; the payout is what they record
 //     as actually received. One never overwrites the other.
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { updateAcquisitionOffer, type AcquisitionOffer } from '../lib/acquisition-offers';
+import { loadTitleCompanies, type TitleCompanyRow } from '../lib/directories';
 import { money } from '../lib/deal-pricing';
 
 const inputStyle: React.CSSProperties = {
@@ -74,6 +75,20 @@ export default function ClosingTracker({
   const [saving, setSaving] = useState(false);
   const [saveErr, setSaveErr] = useState('');
   const [savedMsg, setSavedMsg] = useState('');
+  // Slice 177 — the title directory return path (TIT-5): the
+  // approved directory rows, so the title company can be picked
+  // instead of re-typed from the directory page. The pick fills
+  // the same title_company_name field the tracker already saves
+  // (the tracker stores the NAME — Slice 155 — so no new store
+  // is needed); free text stays available for companies not in
+  // the directory.
+  const [directory, setDirectory] = useState<TitleCompanyRow[]>([]);
+  useEffect(() => {
+    if (!userId) return;
+    let on = true;
+    loadTitleCompanies().then((rows) => { if (on) setDirectory(rows || []); }).catch(() => {});
+    return () => { on = false; };
+  }, [userId]);
 
   // The checklist reads the SAVED offer, not the form being
   // typed in — a box checks only when the fact is on record.
@@ -161,7 +176,26 @@ export default function ClosingTracker({
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, maxWidth: 640 }}>
         <label style={labelStyle}>
           Title company name
+          {directory.length > 0 && (
+            <>
+              <select
+                value=""
+                onChange={(e) => { if (e.target.value) setTitleCompany(e.target.value); }}
+                style={{ ...inputStyle, marginBottom: 6 }}
+              >
+                <option value="">Pick from the title directory…</option>
+                {directory.map((t) => (
+                  <option key={t.id || t.name} value={t.name}>
+                    {t.name}{t.states.length ? ` — ${t.states.join(', ')}` : ''}
+                  </option>
+                ))}
+              </select>
+            </>
+          )}
           <input value={titleCompany} onChange={(e) => setTitleCompany(e.target.value)} placeholder="Title company name" style={inputStyle} />
+          {directory.length > 0 && (
+            <span style={{ fontSize: 12, color: '#94a3b8' }}>Picking fills the name above; type by hand for a company that is not listed.</span>
+          )}
         </label>
         <label style={labelStyle}>
           Earnest money held by

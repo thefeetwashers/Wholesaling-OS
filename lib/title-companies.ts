@@ -1,6 +1,14 @@
 import { supabase, supabaseConfigured } from './supabase';
 import { logOperatorAction } from './operator-audit';
 
+// Slice 177 — the operator's verification-note save-back
+// (audit P-OPR-1): a note typed in the review desk after
+// checking a submission is saved as an operator_audit_log row
+// (see saveTitleCompanyVerificationNote below) — the audit log
+// is the operator's own record; the public title_companies
+// .notes column stays the listing's public blurb, never the
+// place for operator evidence.
+//
 // Slice 157 — Title company self-registration + operator review.
 //
 // The directory read itself stays in lib/directories.ts
@@ -214,6 +222,34 @@ export async function lookupTitleCompanyStatus(id: string): Promise<TitleCompany
 // migration an approved claimed row still reads through the
 // directory policy; a not-approved one simply does not load,
 // and the portal shows its honest not-linked state.
+// Slice 177 — save the operator's verification note for one
+// title company submission. Writes ONE append-only row into
+// public.operator_audit_log (action
+// 'title_company_verification_note', target = the company row),
+// so the note lives with the operator's audit trail and can be
+// read back from the Operator Audit Log desk. Unlike
+// logOperatorAction this THROWS on failure — the review desk
+// must never show "saved" for a note that did not land.
+export async function saveTitleCompanyVerificationNote(
+  operatorUserId: string,
+  companyId: string,
+  note: string,
+): Promise<void> {
+  if (!supabaseConfigured || !supabase) {
+    throw new Error('Supabase is not configured on this deployment, so the note was not saved.');
+  }
+  const trimmed = note.trim();
+  if (!trimmed) throw new Error('Type the note first — an empty note is not saved.');
+  const { error } = await supabase.from('operator_audit_log').insert({
+    operator_user_id: operatorUserId,
+    action: 'title_company_verification_note',
+    target_type: 'title_company',
+    target_id: companyId,
+    detail: { note: trimmed, via: 'Title company review desk (Slice 177)' },
+  });
+  if (error) throw error;
+}
+
 export async function loadMyTitleCompanies(userId: string): Promise<TitleCompanyAdminRow[]> {
   if (!supabaseConfigured || !supabase) return [];
   const { data, error } = await supabase

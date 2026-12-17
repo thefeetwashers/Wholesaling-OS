@@ -5,9 +5,10 @@
 // ?ref=<their public_slug> when they have one saved). The link
 // itself is shown as text next to the button so it can be
 // pasted into texts, emails, social posts, and OBL deal notes.
-// An optional QR code (same goqr.me format verified live for
-// the probate letter) encodes the link for flyers and open
-// houses, with the text URL under it as fallback.
+// An optional QR code encodes the link for flyers and open
+// houses, with the text URL under it as fallback. Slice 177:
+// the QR is generated locally by the in-repo qrcode package
+// (lib/invite-link.ts) — no outside QR service is called.
 //
 // Honest label, on the block: "They register themselves — one
 // tap on your link." Never "we register buyers for you", never
@@ -20,7 +21,7 @@
 
 import { useEffect, useState } from 'react';
 import { loadMyStorefront } from '../lib/storefront';
-import { buildBuyerInviteLink, buyerInviteQrUrl } from '../lib/invite-link';
+import { buildBuyerInviteLink, buyerInviteQrDataUrl } from '../lib/invite-link';
 
 export default function BuyerInviteLink({
   userId,
@@ -50,7 +51,20 @@ export default function BuyerInviteLink({
 
   const slug = publicSlug !== undefined ? publicSlug : loadedSlug;
   const inviteLink = buildBuyerInviteLink(slug);
-  const qrUrl = buyerInviteQrUrl(inviteLink);
+  // Slice 177 — the QR is generated locally (data URL) from the
+  // exact invite link; an empty result renders the fallback
+  // line instead of an image.
+  const [qrDataUrl, setQrDataUrl] = useState('');
+  const [qrDone, setQrDone] = useState(false);
+  useEffect(() => {
+    let on = true;
+    setQrFailed(false);
+    setQrDone(false);
+    buyerInviteQrDataUrl(inviteLink)
+      .then((url) => { if (on) { setQrDataUrl(url); setQrDone(true); } })
+      .catch(() => { if (on) { setQrDataUrl(''); setQrDone(true); } });
+    return () => { on = false; };
+  }, [inviteLink]);
 
   function copy() {
     setCopyError('');
@@ -92,15 +106,17 @@ export default function BuyerInviteLink({
       {copyError && <p style={{ fontSize: 13, color: '#fca5a5', margin: '8px 0 0' }}>{copyError}</p>}
       {showQr && (
         <div style={{ marginTop: 12 }}>
-          {qrFailed ? (
+          {qrFailed || (qrDone && !qrDataUrl) ? (
             <p style={{ fontSize: 13, color: '#cbd5e1', margin: 0 }}>
-              The QR image did not load — use the link above. For flyers and open houses, the
+              The QR image could not be generated — use the link above. For flyers and open houses, the
               link is: <span style={{ wordBreak: 'break-all' }}>{inviteLink}</span>
             </p>
+          ) : !qrDataUrl ? (
+            <p style={{ fontSize: 13, color: '#cbd5e1', margin: 0 }}>Preparing your QR code…</p>
           ) : (
             <>
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={qrUrl} alt="QR code for your buyer invite link" width={200} height={200} onError={() => setQrFailed(true)} />
+              <img src={qrDataUrl} alt="QR code for your buyer invite link" width={200} height={200} onError={() => setQrFailed(true)} />
               <p style={{ fontSize: 12, color: '#cbd5e1', margin: '4px 0 0', wordBreak: 'break-all' }}>{inviteLink}</p>
             </>
           )}

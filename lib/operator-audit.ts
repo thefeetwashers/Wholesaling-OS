@@ -43,6 +43,7 @@ export const OPERATOR_ACTION_LABELS: Record<string, string> = {
   title_company_approved: 'Approved a title company listing',
   title_company_rejected: 'Set a title company listing to Not approved',
   title_company_removed: 'Removed a title company listing',
+  title_company_verification_note: 'Saved a title company verification note',
   lender_verified: 'Marked a lender verified',
   lender_unverified: 'Removed a lender verified mark',
   pof_verified: 'Verified a proof-of-funds document',

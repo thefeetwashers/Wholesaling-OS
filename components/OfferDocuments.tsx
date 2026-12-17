@@ -17,10 +17,13 @@
 //     price to the assignee shown ONLY when both numbers exist
 //     (lib/deal-pricing buyerTotal).
 //   * Realtor cover note (DRAFT) — only when the offer carries
-//     a realtor name or email. Copyable text with a Copy button.
-//     There is NO send button and NO email integration here:
-//     the wholesaler copies the note and sends it from their
-//     own email, like every other outreach on this desk.
+//     a realtor name or email. Copyable text with a Copy button,
+//     and (Slice 177) a real Send button when a realtor email
+//     is saved on the offer: the note is rebuilt on the server
+//     from this stored offer and sent through the wholesaler's
+//     OWN email provider keys (app/api/document-send) — never
+//     a shared account, and a send is claimed only when the
+//     provider accepted it. Copy stays as the fallback.
 //
 // The document pattern is the platform's existing one (Slice
 // 128 WholesaleContractGenerator): a plain-text document in a
@@ -33,122 +36,26 @@
 
 import { useEffect, useState } from 'react';
 import { supabase, supabaseConfigured } from '../lib/supabase';
-import type { AcquisitionOffer } from '../lib/acquisition-offers';
-import { buyerTotal, money } from '../lib/deal-pricing';
-
-const DRAFT_HEADER =
-  'DRAFT — prepared by the buyer (wholesaler). This is not legal advice. Have your own attorney or title company review before signing or relying on it.';
-
-const BLANK = '________________';
-
-const clean = (v: string | null | undefined): string => (v || '').trim();
-
-function propertyLine(offer: AcquisitionOffer): string {
-  const street = clean(offer.property_address) || BLANK;
-  const cityState = [clean(offer.city), clean(offer.state)].filter(Boolean).join(', ');
-  const tail = [cityState, clean(offer.zip)].filter(Boolean).join(' ');
-  return tail ? `${street}, ${tail}` : street;
-}
-
-function buildAgreement(offer: AcquisitionOffer, buyerName: string): string {
-  const seller = clean(offer.lead_name) || BLANK;
-  const buyer = buyerName || BLANK;
-  const price = money(offer.offer_amount);
-  const lines = [
-    DRAFT_HEADER,
-    '',
-    'PURCHASE AND SALE AGREEMENT (DRAFT)',
-    '',
-    `This Purchase and Sale Agreement (the "Agreement") is made between ${seller} ("Seller") and ${buyer} ("Buyer").`,
-    '',
-    '1. Property. Seller agrees to sell, and Buyer agrees to buy, the property at:',
-    `   ${propertyLine(offer)}`,
-    '   together with the land and the buildings on it (the "Property").',
-    '',
-    price != null
-      ? `2. Purchase price. The purchase price for the Property is ${price}, payable at closing.`
-      : `2. Purchase price. The purchase price for the Property is $ ${BLANK}, payable at closing.`,
-    '',
-    `3. Earnest money. Buyer will deposit earnest money of $ ${BLANK} with the title company or escrow holder agreed by the parties.`,
-    '',
-    `4. Closing. Closing will take place on or before ${BLANK} (date), at a title company chosen by Buyer, unless the parties agree in writing to a different date or place.`,
-    '',
-    "5. Assignment. Buyer may assign this contract and all of Buyer's interest in it.",
-    '',
-    '6. Whole agreement. This document is the whole agreement between Seller and Buyer for the Property. Any change must be in writing and signed by both.',
-    '',
-    'Agreed and signed:',
-    '',
-    `Seller signature: ${BLANK}    Date: ${BLANK}`,
-    `Buyer signature: ${BLANK}    Date: ${BLANK}`,
-  ];
-  return lines.join('\n');
-}
-
-function buildAssignment(offer: AcquisitionOffer, buyerName: string): string {
-  const assignor = buyerName || BLANK;
-  const seller = clean(offer.lead_name) || BLANK;
-  const price = money(offer.offer_amount);
-  const fee = money(offer.target_assignment_fee);
-  const total = buyerTotal(offer);
-  const lines = [
-    DRAFT_HEADER,
-    '',
-    'ASSIGNMENT OF CONTRACT (DRAFT)',
-    '',
-    `This Assignment of Contract (the "Assignment") is made between ${assignor} ("Assignor") and ${BLANK} ("Assignee").`,
-    '',
-    `1. The contract. Assignor is the buyer under a Purchase and Sale Agreement with ${seller} for the property at:`,
-    `   ${propertyLine(offer)}`,
-    '   (that agreement is the "Contract").',
-    '',
-    "2. Assignment. Assignor assigns to Assignee all of Assignor's rights and interest in the Contract, and Assignee accepts the assignment and agrees to perform the buyer's duties under the Contract.",
-    '',
-    fee != null
-      ? `3. Assignment fee. Assignee will pay Assignor an assignment fee of ${fee}, payable as the parties agree in writing.`
-      : `3. Assignment fee. Assignee will pay Assignor an assignment fee of $ ${BLANK}, payable as the parties agree in writing.`,
-  ];
-  if (total != null) {
-    lines.push(
-      '',
-      `4. Total price to Assignee. The total price Assignee pays for the Property is ${money(total)} — the contract price of ${price} under the Contract plus the assignment fee of ${fee} above.`
-    );
-  }
-  lines.push(
-    '',
-    'Agreed and signed:',
-    '',
-    `Assignor signature: ${BLANK}    Date: ${BLANK}`,
-    `Assignee signature: ${BLANK}    Date: ${BLANK}`
-  );
-  return lines.join('\n');
-}
-
-function buildRealtorNote(offer: AcquisitionOffer, buyerName: string): string {
-  const realtor = clean(offer.realtor_name);
-  const price = money(offer.offer_amount);
-  const lines = [
-    realtor ? `Hi ${realtor},` : 'Hello,',
-    '',
-    `I am ${buyerName || BLANK}. I buy investment properties, and I am writing about the property at ${propertyLine(offer)}.`,
-    '',
-  ];
-  if (price != null) {
-    lines.push(`I would like to offer ${price} for the property.`, '');
-  }
-  lines.push(
-    'I have a short draft purchase contract ready to share for your seller\'s review. My contract is assignable, and I work with cash buyers and investment funds, so closing does not wait on a bank loan decision.',
-    '',
-    'If the number does not work for your seller, I welcome a counter — and a simple no is fine too. Thank you for your time.',
-    '',
-    buyerName || BLANK
-  );
-  return lines.join('\n');
-}
+import { setAcquisitionOfferStatus, type AcquisitionOffer } from '../lib/acquisition-offers';
+import {
+  buildAssignmentContract,
+  buildPurchaseAgreement,
+  buildRealtorNote,
+  cleanOfferText as clean,
+} from '../lib/offer-documents';
+import { documentEmailConfigured, sendDocumentEmail, DOCUMENT_PROVIDER_LABELS } from '../lib/document-send';
 
 type DocTab = 'agreement' | 'assignment' | 'note';
 
-export default function OfferDocuments({ offer, userId }: { offer: AcquisitionOffer; userId: string }) {
+export default function OfferDocuments({
+  offer,
+  userId,
+  onOfferUpdated,
+}: {
+  offer: AcquisitionOffer;
+  userId: string;
+  onOfferUpdated?: (row: AcquisitionOffer) => void;
+}) {
   const [tab, setTab] = useState<DocTab>('agreement');
   // The wholesaler's own name for the buyer / assignor line:
   // their profiles company first, then their full name, else a
@@ -156,6 +63,18 @@ export default function OfferDocuments({ offer, userId }: { offer: AcquisitionOf
   const [buyerName, setBuyerName] = useState<string | null>(null);
   const [printMsg, setPrintMsg] = useState('');
   const [copyMsg, setCopyMsg] = useState('');
+  // Slice 177 — the note's in-portal send: whether the caller's
+  // own email provider is keyed for document sends (null = not
+  // checked yet / could not be checked), plus the send state.
+  const [emailCfg, setEmailCfg] = useState<boolean | null>(null);
+  const [sending, setSending] = useState(false);
+  const [sendMsg, setSendMsg] = useState('');
+
+  useEffect(() => {
+    let cancelled = false;
+    documentEmailConfigured().then((v) => { if (!cancelled) setEmailCfg(v); }).catch(() => {});
+    return () => { cancelled = true; };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -206,7 +125,7 @@ export default function OfferDocuments({ offer, userId }: { offer: AcquisitionOf
 
   const printId = `offer-docs-print-${offer.id || 'new'}`;
   const docText =
-    tab === 'agreement' ? buildAgreement(offer, name) : tab === 'assignment' ? buildAssignment(offer, name) : '';
+    tab === 'agreement' ? buildPurchaseAgreement(offer, name) : tab === 'assignment' ? buildAssignmentContract(offer, name) : '';
   const noteText = buildRealtorNote(offer, name);
 
   function printDoc() {
@@ -225,6 +144,37 @@ export default function OfferDocuments({ offer, userId }: { offer: AcquisitionOf
     } catch {
       setCopyMsg('Copy did not work in this browser — select the note text above and copy it by hand.');
     }
+  }
+
+  // Slice 177 — send the note from inside the portal. The
+  // server rebuilds this exact note from the stored offer and
+  // sends it to the realtor email saved on the offer, through
+  // the wholesaler's own email provider. Only a confirmed send
+  // moves a draft offer to Sent — through the same owner-fenced
+  // status write the desk's own status control uses.
+  async function sendNote() {
+    if (!offer.id || sending) return;
+    setSending(true);
+    setSendMsg('');
+    const result = await sendDocumentEmail({ kind: 'acquisition_offer_note', recordId: offer.id });
+    if (!result.ok) {
+      setSendMsg(`Not sent: ${result.error || 'the send did not complete.'}`);
+      setSending(false);
+      return;
+    }
+    const provider = result.provider ? DOCUMENT_PROVIDER_LABELS[result.provider] || result.provider : 'your email provider';
+    let msg = `Sent to ${result.to || clean(offer.realtor_email)} through your own ${provider} account. The realtor's reply will land in that account's inbox — replies do not come back into this page.`;
+    if ((offer.status || 'draft') === 'draft') {
+      try {
+        const updated = await setAcquisitionOfferStatus(userId, offer.id, 'sent');
+        onOfferUpdated?.(updated);
+        msg += ' This offer is now marked Sent.';
+      } catch {
+        msg += ' The email went out, but the offer could not be marked Sent — set its status above so your records match.';
+      }
+    }
+    setSendMsg(msg);
+    setSending(false);
   }
 
   const tabBtn = (active: boolean): React.CSSProperties => ({
@@ -249,8 +199,9 @@ export default function OfferDocuments({ offer, userId }: { offer: AcquisitionOf
       `}</style>
       <h4 style={{ fontSize: 15, margin: '0 0 4px' }}>Under Contract Kit — papers for this offer</h4>
       <p style={{ fontSize: 12.5, color: '#475569', margin: '0 0 10px' }}>
-        Drafts generated from this offer&apos;s own numbers each time you open them — nothing is stored, and nothing
-        here is sent to anyone. Blank lines stay blank: earnest money, dates, and the end buyer are filled in by
+        Drafts generated from this offer&apos;s own numbers each time you open them — nothing is stored. The two
+        contracts are never sent from here; the realtor cover note can be, through your own email provider, from
+        its own tab below. Blank lines stay blank: earnest money, dates, and the end buyer are filled in by
         hand when they are real. These drafts are not legal advice — have your own attorney or title company
         review before signing or relying on them.
       </p>
@@ -291,15 +242,36 @@ export default function OfferDocuments({ offer, userId }: { offer: AcquisitionOf
               <button
                 type="button"
                 onClick={copyNote}
-                style={{ padding: '8px 16px', borderRadius: 6, border: 'none', background: '#0f172a', color: '#fff', fontWeight: 700, cursor: 'pointer', fontSize: 13 }}
+                style={{ padding: '8px 16px', borderRadius: 6, border: '1px solid #0f172a', background: '#fff', color: '#0f172a', fontWeight: 700, cursor: 'pointer', fontSize: 13 }}
               >
                 Copy the note
               </button>
-              <span style={{ fontSize: 12.5, color: '#475569' }}>
-                Copy this note and send it from your own email — this page never sends it for you.
-              </span>
+              {clean(offer.realtor_email) ? (
+                emailCfg === false ? (
+                  <span style={{ fontSize: 12.5, color: '#475569' }}>
+                    Sending from inside the portal runs on your own email provider — connect Resend, SendGrid,
+                    or SES in My Providers and this note can be sent from here. Until then, copy it and send
+                    it from your own email.
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={sendNote}
+                    disabled={sending || !offer.id}
+                    style={{ padding: '8px 16px', borderRadius: 6, border: 'none', background: '#0f172a', color: '#fff', fontWeight: 700, cursor: sending ? 'wait' : 'pointer', fontSize: 13 }}
+                  >
+                    {sending ? 'Sending…' : `Send this note to ${clean(offer.realtor_email)}`}
+                  </button>
+                )
+              ) : (
+                <span style={{ fontSize: 12.5, color: '#475569' }}>
+                  Add the listing realtor&apos;s email on this offer and this note can be sent from here,
+                  through your own email provider. Copy works either way.
+                </span>
+              )}
             </div>
             {copyMsg && <p style={{ fontSize: 12.5, color: '#0f766e', margin: '8px 0 0' }}>{copyMsg}</p>}
+            {sendMsg && <p style={{ fontSize: 12.5, color: '#0f766e', margin: '8px 0 0' }}>{sendMsg}</p>}
           </>
         )
       ) : (

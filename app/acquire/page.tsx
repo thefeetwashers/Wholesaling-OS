@@ -578,7 +578,7 @@ export default function AcquirePage() {
                     {expanded && userId && (
                       <FindBuyersPanel offer={o} userId={userId} onOfferUpdated={replaceOffer} />
                     )}
-                    {docsOpen && userId && <OfferDocuments offer={o} userId={userId} />}
+                    {docsOpen && userId && <OfferDocuments offer={o} userId={userId} onOfferUpdated={replaceOffer} />}
                     {valOpen && userId && (
                       <OfferValuation offer={o} userId={userId} onOfferUpdated={replaceOffer} />
                     )}
