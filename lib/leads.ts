@@ -100,6 +100,16 @@ export interface Lead {
   court_approval?: string | null;
   estate_notes?: string | null;
   probate_case_number?: string | null;
+  // Seller-referral attribution (live columns per the Dec 16,
+  // 2026 baseline — they predate this declaration): when a lead
+  // came from a referrer, referral_partner_name names that
+  // referrer and referral_payout is what the desk recorded as
+  // paid against it. referral_payout defaults to 0 in the
+  // database and is never prefilled with the $1,000 program
+  // figure — the payment record itself lives in payout_records
+  // (Slice 167, extended to referrals in Slice 175).
+  referral_partner_name?: string | null;
+  referral_payout?: number | null;
   // Slice 24 (schema v4.1): consent + do-not-contact state.
   do_not_contact?: boolean;
   consent_status?: ConsentStatus;

@@ -112,7 +112,7 @@ const ROLE_BAND: Record<string, { icon: string; line: string }> = {
   buyer: { icon: '💵', line: 'Publish your buy box so deals can be matched to you, work the offers you make and receive — and your proof card above counts your real record from platform events, never from claims.' },
   seller: { icon: '🏠', line: 'Link a deal your wholesaler sent you, review what is yours, and sign when you are ready. You see your price — never the wholesaler’s fee.' },
   title: { icon: '🏛️', line: 'Link your company listing, see the escrow files assigned to you, and keep their milestones and dates in front of everyone who depends on them.' },
-  referrer: { icon: '📨', line: 'Seller referral — send a seller to the company desk, track the referral’s status, and earn $1,000 when the deal closes and funds — recorded on the deal itself.' },
+  referrer: { icon: '📨', line: 'Seller referral — send a seller to the company desk (or share your referral link and let the seller send themselves), track the referral’s real status, and earn $1,000 when the deal closes and funds — recorded on the Payouts desk, where you can see it.' },
   lender: { icon: '🏦', line: 'Publish your lending criteria, review only the commercial deal packets wholesalers chose to share with matched lenders, and move them through their statuses. Nothing here is a funding commitment.' },
 };
 

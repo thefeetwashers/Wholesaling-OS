@@ -1,6 +1,7 @@
 import { supabase, supabaseConfigured } from './supabase';
 import { logOperatorAction } from './operator-audit';
 import type { ScoutLead } from './scouts';
+import type { Referral } from './portals';
 
 // Slice 167 — Payout Records + W-9 paperwork.
 //
@@ -24,6 +25,20 @@ import type { ScoutLead } from './scouts';
 // platform and this slice does not invent one: "on file" here
 // means exactly that checkbox, never a verified document, and
 // no SSN/EIN value is ever collected or shown.
+//
+// Slice 175 — the same desk records SELLER-REFERRAL payments:
+// a record with referral_id set (and scout_lead_id null)
+// belongs to a public.referrals row, and its payee is the
+// referrer (payee_user_id = referrals.referrer_id — which is
+// also what lets the referrer SEE the record under the Slice
+// 167 SELECT policy, unchanged). Same rules: amount + date
+// typed fresh, method label only, void-with-reason, year-end
+// totals count recorded rows only. Referrers have NO W-9 state
+// in this platform — no checkbox exists for them — so nothing
+// here reads or claims one for a referral payment; the desk
+// says so plainly instead. referral_id exists only after
+// migration 20261216220000; the loaders below retry without it
+// so scout records keep loading pre-migration.
 
 export type PayoutMethod = 'check' | 'ach_transfer' | 'wire' | 'cash_app' | 'other';
 export type PayoutStatus = 'recorded' | 'voided';
@@ -56,6 +71,10 @@ export interface PayoutRecord {
   updated_at?: string;
   recorded_by?: string;
   scout_lead_id?: string | null;
+  // Slice 175 — set instead of scout_lead_id on a seller-
+  // referral payment. Absent on rows read from a pre-migration
+  // database (the loader's fallback select omits the column).
+  referral_id?: string | null;
   payee_user_id?: string | null;
   payee_label: string;
   amount: number;
@@ -68,6 +87,17 @@ export interface PayoutRecord {
 
 const PAYOUT_SELECT =
   'id, created_at, updated_at, recorded_by, scout_lead_id, payee_user_id, payee_label, amount, paid_on, method, reference_note, status, void_reason';
+// Slice 175 — the same list plus referral_id. Used first; the
+// loaders fall back to PAYOUT_SELECT when the column does not
+// exist yet (migration 20261216220000 not applied), so the
+// scout desk never breaks waiting on the referral column.
+const PAYOUT_SELECT_V2 =
+  'id, created_at, updated_at, recorded_by, scout_lead_id, referral_id, payee_user_id, payee_label, amount, paid_on, method, reference_note, status, void_reason';
+
+function isMissingReferralColumn(error: unknown): boolean {
+  const msg = (error as { message?: string } | null)?.message || '';
+  return msg.includes('referral_id') || /42703/.test(msg);
+}
 
 function requireSupabase() {
   if (!supabaseConfigured || !supabase) {
@@ -95,6 +125,18 @@ export function totalForLead(rows: PayoutRecord[], leadId: string): number {
   return recordedOnly(rows)
     .filter((r) => r.scout_lead_id === leadId)
     .reduce((sum, r) => sum + Number(r.amount || 0), 0);
+}
+
+// Slice 175 — the same recorded-only math for a seller
+// referral: the ONLY numbers a referrer ever sees as "paid"
+// come through this gate (recorded rows, never voided ones,
+// never the referral's status word).
+export function payoutsForReferral(rows: PayoutRecord[], referralId: string): PayoutRecord[] {
+  return recordedOnly(rows).filter((r) => r.referral_id === referralId);
+}
+
+export function totalForReferral(rows: PayoutRecord[], referralId: string): number {
+  return payoutsForReferral(rows, referralId).reduce((sum, r) => sum + Number(r.amount || 0), 0);
 }
 
 export interface PayeeYearTotal {
@@ -137,6 +179,12 @@ export function scoutReadiness(lead: ScoutLead, rows: PayoutRecord[]): { w9OnFil
 
 export async function loadPayoutRecords(): Promise<PayoutRecord[]> {
   if (!supabaseConfigured || !supabase) return [];
+  const first = await supabase
+    .from('payout_records')
+    .select(PAYOUT_SELECT_V2)
+    .order('paid_on', { ascending: false });
+  if (!first.error) return (first.data || []) as PayoutRecord[];
+  if (!isMissingReferralColumn(first.error)) throw first.error;
   const { data, error } = await supabase
     .from('payout_records')
     .select(PAYOUT_SELECT)
@@ -151,6 +199,20 @@ export async function loadPayoutsForLead(leadId: string): Promise<PayoutRecord[]
     .from('payout_records')
     .select(PAYOUT_SELECT)
     .eq('scout_lead_id', leadId)
+    .order('paid_on', { ascending: false });
+  if (error) throw error;
+  return (data || []) as PayoutRecord[];
+}
+
+// Slice 175 — every recorded payment against ONE referral
+// (the referrer's own money view; RLS returns the rows to the
+// operator and to the payee — payee_user_id = the referrer).
+export async function loadPayoutsForReferral(referralId: string): Promise<PayoutRecord[]> {
+  if (!supabaseConfigured || !supabase) return [];
+  const { data, error } = await supabase
+    .from('payout_records')
+    .select(PAYOUT_SELECT_V2)
+    .eq('referral_id', referralId)
     .order('paid_on', { ascending: false });
   if (error) throw error;
   return (data || []) as PayoutRecord[];
@@ -210,6 +272,65 @@ export async function recordPayout(input: {
     targetType: 'payout_record',
     targetId: (data as PayoutRecord).id ?? null,
     detail: { amount, paid_on: input.paidOn, method: input.method, scout_lead_id: input.lead.id },
+    operatorUserId: input.operatorUserId,
+  });
+  return data as PayoutRecord;
+}
+
+// Slice 175 — record a seller-referral closing payment the
+// operator made outside the platform. The mirror of
+// recordPayout with the referral as the payee source:
+// scout_lead_id stays null, referral_id points at the
+// referral, and payee_user_id is the referrer — the value the
+// Slice 167 SELECT policy already admits, so the referrer sees
+// this record in their own portal with no policy change.
+// Same money honesty: the amount is typed fresh (never the
+// $1,000 program figure), the date is typed, the method is a
+// label only. Audit-logged like every payout write.
+export async function recordReferralPayout(input: {
+  operatorUserId: string;
+  referral: Referral;
+  payeeLabel: string;
+  amount: number;
+  paidOn: string;
+  method: PayoutMethod;
+  referenceNote?: string;
+}): Promise<PayoutRecord> {
+  const client = requireSupabase();
+  const amount = Number(input.amount);
+  if (!Number.isFinite(amount) || amount <= 0) {
+    throw new Error('Type the amount that was actually paid — it must be above $0. Nothing is prefilled.');
+  }
+  if (!input.paidOn) throw new Error('Add the date the payment was made.');
+  if (!input.payeeLabel.trim()) throw new Error('Type the payee name — the name you paid, as on their W-9.');
+  if (!input.referral.id) throw new Error('That referral has no id yet, so no payment can be recorded against it.');
+  const { data, error } = await client
+    .from('payout_records')
+    .insert({
+      recorded_by: input.operatorUserId,
+      scout_lead_id: null,
+      referral_id: input.referral.id,
+      payee_user_id: input.referral.referrer_id || null,
+      payee_label: input.payeeLabel.trim(),
+      amount,
+      paid_on: input.paidOn,
+      method: input.method,
+      reference_note: input.referenceNote?.trim() || null,
+      status: 'recorded',
+    })
+    .select(PAYOUT_SELECT_V2)
+    .single();
+  if (error) {
+    if (isMissingReferralColumn(error)) {
+      throw new Error('Referral payments cannot be recorded yet — the Slice 175 migration (20261216220000) has not been applied. Nothing was saved.');
+    }
+    throw error;
+  }
+  await logOperatorAction({
+    action: 'payout_recorded',
+    targetType: 'payout_record',
+    targetId: (data as PayoutRecord).id ?? null,
+    detail: { amount, paid_on: input.paidOn, method: input.method, referral_id: input.referral.id },
     operatorUserId: input.operatorUserId,
   });
   return data as PayoutRecord;

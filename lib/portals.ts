@@ -1,4 +1,6 @@
 import { supabase, supabaseConfigured } from './supabase';
+import { saveLead } from './leads';
+import { logOperatorAction } from './operator-audit';
 
 // Slice 9 — Full Portals foundation (schema v3). Roles live on profiles.role.
 // Every query here is scoped by Supabase RLS; nothing is faked client-side.
@@ -662,10 +664,34 @@ export async function setMyProofOfFunds(userId: string, status: 'none' | 'self_r
 // Slice 64 — Seller-referral lane (schema v4.7). A referrer reports a seller TO
 // the platform owner and sees only their own submissions and a status
 // word. The $1,000 is earned when the referred deal closes and funds;
-// it is recorded on the deal's disbursements by the owner at closing.
+// the owner records the payment on the Payouts & W-9 desk
+// (lib/payouts.ts, Slice 167; referrals attached in Slice 175) and
+// the referrer sees it there — "earned" is displayed only from a
+// recorded payment row, never from the status word alone.
 // This is the SELLER referral — not the subscriber referral
 // ("give a month, get a month", lib/referral.ts), which credits a
 // month of subscription when a referred wholesaler starts paying.
+//
+// Slice 175 — closing the loop (audit REF-1..REF-4):
+//   * REF-3: the referrer's own shareable link, /refer/<slug>,
+//     where the slug is the SAME profiles.public_slug the invite
+//     machinery already uses (no second code). A seller who opens
+//     it self-submits through the submit_referral_link RPC and
+//     the referral lands credited to that profile.
+//   * REF-1: convertReferralToLead — the operator turns a
+//     referral into a real public.leads row (her own lead,
+//     referral attribution carried) and the referral row is
+//     marked with converted_lead_id, once. After conversion the
+//     referrer-facing status is READ THROUGH from the lead via
+//     my_converted_referral_statuses() — no second hand-kept
+//     status anywhere.
+//   * REF-2: payments ride payout_records.referral_id (see
+//     lib/payouts.ts recordReferralPayout).
+// converted_lead_id exists only after migration
+// 20261216220000 is applied; the loaders below retry without it
+// (the Slice 133/142 defensive-read pattern) so every surface
+// keeps working pre-migration and simply shows no conversion
+// state yet.
 
 export type ReferralStatus = 'received' | 'working' | 'closed' | 'dead';
 
@@ -684,9 +710,22 @@ export interface Referral {
   notes: string;
   status: ReferralStatus;
   created_at?: string;
+  // Slice 175 — the lead this referral was converted into, once.
+  // Absent/null until the operator converts it (and always absent
+  // on a pre-migration database, where the column does not exist).
+  converted_lead_id?: string | null;
 }
 
-export async function submitReferral(userId: string, email: string, form: Omit<Referral, 'status'>): Promise<boolean> {
+const REFERRAL_COLS_BASE =
+  'id, referrer_id, referrer_email, seller_name, property_address, city, state, zip, seller_phone, seller_email, relationship, notes, status, created_at';
+const REFERRAL_COLS = `${REFERRAL_COLS_BASE}, converted_lead_id`;
+
+function isMissingColumn(error: unknown, column: string): boolean {
+  const msg = (error as { message?: string } | null)?.message || '';
+  return msg.includes(column) || /42703|does not exist/i.test(msg);
+}
+
+export async function submitReferral(userId: string, email: string, form: Omit<Referral, 'status' | 'converted_lead_id'>): Promise<boolean> {
   if (!supabaseConfigured || !supabase) return false;
   const { error } = await supabase.from('referrals').insert({ ...form, referrer_id: userId, referrer_email: email, status: 'received' });
   return !error;
@@ -694,14 +733,20 @@ export async function submitReferral(userId: string, email: string, form: Omit<R
 
 export async function loadMyReferrals(userId: string): Promise<Referral[]> {
   if (!supabaseConfigured || !supabase) return [];
-  const { data, error } = await supabase.from('referrals').select('id, referrer_id, referrer_email, seller_name, property_address, city, state, zip, seller_phone, seller_email, relationship, notes, status, created_at').eq('referrer_id', userId).order('created_at', { ascending: false });
+  const first = await supabase.from('referrals').select(REFERRAL_COLS).eq('referrer_id', userId).order('created_at', { ascending: false });
+  if (!first.error) return (first.data || []) as Referral[];
+  if (!isMissingColumn(first.error, 'converted_lead_id')) throw first.error;
+  const { data, error } = await supabase.from('referrals').select(REFERRAL_COLS_BASE).eq('referrer_id', userId).order('created_at', { ascending: false });
   if (error) throw error;
   return (data || []) as Referral[];
 }
 
 export async function loadAllReferrals(): Promise<Referral[]> {
   if (!supabaseConfigured || !supabase) return [];
-  const { data, error } = await supabase.from('referrals').select('id, referrer_id, referrer_email, seller_name, property_address, city, state, zip, seller_phone, seller_email, relationship, notes, status, created_at').order('created_at', { ascending: false });
+  const first = await supabase.from('referrals').select(REFERRAL_COLS).order('created_at', { ascending: false });
+  if (!first.error) return (first.data || []) as Referral[];
+  if (!isMissingColumn(first.error, 'converted_lead_id')) throw first.error;
+  const { data, error } = await supabase.from('referrals').select(REFERRAL_COLS_BASE).order('created_at', { ascending: false });
   if (error) throw error;
   return (data || []) as Referral[];
 }
@@ -710,4 +755,183 @@ export async function setReferralStatus(id: string, status: ReferralStatus): Pro
   if (!supabaseConfigured || !supabase) return false;
   const { error } = await supabase.from('referrals').update({ status }).eq('id', id);
   return !error;
+}
+
+// ---- Slice 175, REF-3: the referrer's own link ----
+
+// The public referral link for a profile slug — the same slug
+// the subscriber-referral and seller-page machinery uses. A
+// blank slug yields a blank link (never a guessed one).
+export function buildReferralLink(publicSlug?: string | null): string {
+  const slug = (publicSlug || '').trim().toLowerCase();
+  return slug ? `https://wholesalingos.thefeetwashers.com/refer/${slug}` : '';
+}
+
+// Save ONLY the caller's public_slug on their own profile row —
+// the narrow write behind the referrer's link. Deliberately not
+// saveSellerPageSettings: that function also writes company and
+// the seller-page fields, and a referrer setting a referral slug
+// must not clobber (or be forced through) seller-page settings.
+// The slug-availability guard is the same check_slug_available
+// RPC; a missing function (pre-Slice-145 database) is swallowed
+// exactly as there, any other failure throws. The storefront
+// sync is the same best-effort mirror saveSellerPageSettings
+// performs.
+export async function saveMyPublicSlug(userId: string, rawSlug: string): Promise<void> {
+  if (!supabaseConfigured || !supabase) throw new Error('Supabase is not configured on this deployment, so the slug was not saved.');
+  const slug = rawSlug.trim().toLowerCase();
+  if (slug) {
+    const { data: available, error: slugErr } = await supabase.rpc('check_slug_available', { p_slug: slug });
+    if (slugErr) {
+      const msg = (slugErr as { message?: string }).message || '';
+      if (!/function .* does not exist|42883/i.test(msg)) throw slugErr;
+    } else if (available === false) {
+      throw new Error('That link address is already taken by another account. Pick a different one.');
+    }
+  }
+  const { error } = await supabase.from('profiles').update({ public_slug: slug || null }).eq('id', userId);
+  if (error) throw error;
+  try {
+    await supabase.from('storefront_profiles').update({ public_slug: slug }).eq('wholesaler_id', userId);
+  } catch { /* storefront row absent or table not yet migrated — the profile slug is the one the RPCs read */ }
+}
+
+export interface ReferralPageInfo {
+  display_name: string;
+}
+
+// The public /refer/<slug> page's only read: the referrer's
+// display name, through the security-definer RPC. Null means
+// the link is not active (no such slug, a suspended account, or
+// the Slice 175 migration has not been applied yet).
+export async function loadReferralPage(slug: string): Promise<ReferralPageInfo | null> {
+  if (!supabaseConfigured || !supabase) return null;
+  const { data, error } = await supabase.rpc('get_referral_page', { p_slug: slug });
+  if (error || !data || (data as unknown[]).length === 0) return null;
+  return (data as ReferralPageInfo[])[0];
+}
+
+export interface ReferralLinkForm {
+  seller_name: string;
+  property_address: string;
+  city: string;
+  state: string;
+  zip: string;
+  seller_phone: string;
+  seller_email: string;
+  relationship: string;
+  notes: string;
+  website: string; // honeypot — real sellers leave this empty
+}
+
+// A seller self-submitting through a referrer's link. The RPC
+// resolves the slug to the referrer and stamps referrer_id /
+// referrer_email from the profile — the form can never name a
+// different referrer. False means the submission was refused
+// (bad link, honeypot, missing address or name).
+export async function submitReferralLink(slug: string, f: ReferralLinkForm): Promise<boolean> {
+  if (!supabaseConfigured || !supabase) return false;
+  const { data, error } = await supabase.rpc('submit_referral_link', {
+    p_slug: slug,
+    p_seller_name: f.seller_name,
+    p_property_address: f.property_address,
+    p_city: f.city,
+    p_state: f.state,
+    p_zip: f.zip,
+    p_seller_phone: f.seller_phone,
+    p_seller_email: f.seller_email,
+    p_relationship: f.relationship,
+    p_notes: f.notes,
+    p_website: f.website,
+  });
+  if (error) return false;
+  return !!data;
+}
+
+// ---- Slice 175, REF-1: conversion + status read-through ----
+
+// The referrer's view of their converted referrals' REAL lead
+// statuses, from the security-definer read-through (leads RLS
+// is owner-only; the function returns the status word and
+// nothing else, for the caller's own referrals only). An empty
+// map pre-migration or when nothing is converted yet.
+export async function loadMyConvertedLeadStatuses(): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  if (!supabaseConfigured || !supabase) return out;
+  const { data, error } = await supabase.rpc('my_converted_referral_statuses');
+  if (error || !data) return out;
+  for (const row of data as { referral_id: string; lead_status: string }[]) {
+    if (row.referral_id && row.lead_status) out.set(row.referral_id, row.lead_status);
+  }
+  return out;
+}
+
+// Operator action: turn a referral into a real lead on the
+// OPERATOR's own board (owner_id = the operator — referrals are
+// addressed to the platform owner, whose Owner Deal Desk works
+// her own leads; no wholesaler is ever assigned by invention),
+// carrying the referral's property/person facts and its
+// attribution, then mark the referral converted — once. The
+// guarded marker update (.is converted_lead_id null + a
+// verified returned row) is what makes a second conversion
+// impossible even if two clicks race. Consent is NOT carried:
+// a referral is not consent, so the lead keeps the default
+// consent_status 'unknown' like any hand-entered lead.
+export async function convertReferralToLead(operatorUserId: string, referral: Referral): Promise<string> {
+  if (!supabaseConfigured || !supabase) throw new Error('Supabase is not configured on this deployment, so nothing was converted.');
+  if (!referral.id) throw new Error('That referral has no id yet, so it cannot be converted.');
+  if (referral.converted_lead_id) throw new Error('This referral was already converted — one referral becomes one lead.');
+  if (!(referral.property_address || '').trim()) throw new Error('This referral has no property address — a lead needs one. Add the address to the referral first.');
+  // The referrer's display name for the lead's attribution, from
+  // their profile; the referral's own email is the fallback (it
+  // is the identifier every operator surface already shows).
+  let partnerName = referral.referrer_email;
+  if (referral.referrer_id) {
+    const { data } = await supabase.from('profiles').select('company, full_name, email').eq('id', referral.referrer_id).single();
+    if (data) {
+      const d = data as Record<string, unknown>;
+      partnerName = ((d.company as string) || (d.full_name as string) || (d.email as string) || partnerName).trim() || partnerName;
+    }
+  }
+  const noteParts = [
+    `Seller referral from ${partnerName}${referral.relationship ? ` — how they know the seller: ${referral.relationship}` : ''}.`,
+    referral.notes || '',
+  ].filter(Boolean);
+  const lead = await saveLead(operatorUserId, {
+    property_address: referral.property_address,
+    city: referral.city || undefined,
+    state: referral.state || undefined,
+    zip: referral.zip || undefined,
+    owner_name: referral.seller_name || undefined,
+    phones: referral.seller_phone ? [referral.seller_phone] : [],
+    emails: referral.seller_email ? [referral.seller_email] : [],
+    list_source: 'Seller referral',
+    status: 'new',
+    notes: noteParts.join(' '),
+    referral_partner_name: partnerName,
+  });
+  if (!lead || !lead.id) throw new Error('The lead was not created — nothing was converted.');
+  const { data: marked, error: markErr } = await supabase
+    .from('referrals')
+    .update({ converted_lead_id: lead.id })
+    .eq('id', referral.id)
+    .is('converted_lead_id', null)
+    .select('id');
+  if (markErr) {
+    if (isMissingColumn(markErr, 'converted_lead_id')) {
+      throw new Error('The lead was created, but the referral could not be marked converted — the Slice 175 migration (20261216220000) has not been applied yet. The lead is on your board; do not convert this referral again until the migration is in.');
+    }
+    throw markErr;
+  }
+  if (!marked || marked.length === 0) {
+    throw new Error('The lead was created, but this referral was already marked converted by another action — do not convert it again. The new lead is on your board.');
+  }
+  await logOperatorAction({
+    action: 'referral_converted',
+    targetType: 'referral',
+    targetId: referral.id,
+    detail: { lead_id: lead.id, referrer_id: referral.referrer_id || null },
+    operatorUserId,
+  });
+  return lead.id;
 }

@@ -455,7 +455,7 @@ export default function Home() {
 
   return (
     <div>
-      <p className="ws-buildtag">WholesalingOS — Production Build, Slice 174</p>
+      <p className="ws-buildtag">WholesalingOS — Production Build, Slice 175</p>
       {/* Slice 132, Part 5 — landing nav. Join goes to /join; Sign in
           goes to #signin, exactly the way the app already reaches
           sign-in (the AuthPanel lives in the #signin block below,
@@ -752,7 +752,7 @@ export default function Home() {
             )}
             {view === 'admin' && userEmail === OWNER_EMAIL && (
               <>
-                <AdminConsole userId={userId} userEmail={userEmail} />
+                <AdminConsole userId={userId} userEmail={userEmail} onOpenLeads={() => setView('leads')} />
                 <PlatformHealth userEmail={userEmail} />
                 {userId && <OwnerDealDesk userId={userId} />}
               </>

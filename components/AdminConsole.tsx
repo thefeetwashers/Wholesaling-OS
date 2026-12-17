@@ -4,7 +4,8 @@ import { useEffect, useState } from 'react';
 import { loadAdminAggregates, loadAdminRoster, setAdminSuspended, type AdminAggregates, type RosterRow } from '../lib/money';
 import { loadCountyDemand, type CountyDemandRow } from '../lib/directories';
 import { getProfileAccess, type ProfileAccess } from '../lib/access';
-import { loadAllReferrals, setReferralStatus, type Referral, type ReferralStatus } from '../lib/portals';
+import { loadAllReferrals, setReferralStatus, convertReferralToLead, type Referral, type ReferralStatus } from '../lib/portals';
+import { loadLeads, type Lead } from '../lib/leads';
 
 // Owner admin console — visible ONLY to the owner account. Privacy rule
 // (standing): the owner sees billing status and anonymized aggregates,
@@ -14,7 +15,7 @@ import { loadAllReferrals, setReferralStatus, type Referral, type ReferralStatus
 
 const OWNER_EMAIL = 'thefeetwashers@gmail.com';
 
-export default function AdminConsole({ userId, userEmail }: { userId: string | null; userEmail: string | null }) {
+export default function AdminConsole({ userId, userEmail, onOpenLeads }: { userId: string | null; userEmail: string | null; onOpenLeads?: () => void }) {
   const [agg, setAgg] = useState<AdminAggregates | null>(null);
   const [access, setAccess] = useState<ProfileAccess | null>(null);
   const [err, setErr] = useState('');
@@ -25,6 +26,13 @@ export default function AdminConsole({ userId, userEmail }: { userId: string | n
   const [demand, setDemand] = useState<CountyDemandRow[] | null>(null);
   const [refs, setRefs] = useState<Referral[] | null>(null);
   const [refsErr, setRefsErr] = useState('');
+  // Slice 175 — the operator's own leads by id, so a converted
+  // referral's row can show the lead's REAL status (read from
+  // the lead itself — she owns these leads, so RLS allows it)
+  // instead of the referral's now-superseded hand-set word.
+  const [leadsById, setLeadsById] = useState<Map<string, Lead>>(new Map());
+  const [convertingId, setConvertingId] = useState<string | null>(null);
+  const [refMsg, setRefMsg] = useState('');
   const [dErr, setDErr] = useState('');
 
   const refreshRoster = () => {
@@ -38,8 +46,38 @@ export default function AdminConsole({ userId, userEmail }: { userId: string | n
     refreshRoster();
     loadCountyDemand().then(setDemand).catch(() => setDErr('The county Verify Queue is not available yet — schema v4.0 must be run in Supabase first.'));
     loadAllReferrals().then(setRefs).catch(() => setRefsErr('Referrals are not available yet — schema v4.7 must be run in Supabase first.'));
+    loadLeads(userId).then((rows) => {
+      const m = new Map<string, Lead>();
+      for (const l of rows || []) if (l.id) m.set(l.id, l);
+      setLeadsById(m);
+    }).catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [userId, userEmail]);
+
+  const refreshRefsAndLeads = () => {
+    loadAllReferrals().then(setRefs).catch(() => {});
+    if (userId) {
+      loadLeads(userId).then((rows) => {
+        const m = new Map<string, Lead>();
+        for (const l of rows || []) if (l.id) m.set(l.id, l);
+        setLeadsById(m);
+      }).catch(() => {});
+    }
+  };
+
+  const convertRef = async (r: Referral) => {
+    if (!userId || !r.id) return;
+    setConvertingId(r.id);
+    setRefMsg('');
+    try {
+      await convertReferralToLead(userId, r);
+      setRefMsg(`Converted — ${r.property_address} is now a lead on your board, credited to ${r.referrer_email}. Its status now follows the lead.`);
+      refreshRefsAndLeads();
+    } catch (e) {
+      setRefMsg(e instanceof Error ? e.message : 'The conversion did not save.');
+    }
+    setConvertingId(null);
+  };
 
   const toggleSuspend = async (row: RosterRow) => {
     setBusyId(row.user_id);
@@ -144,38 +182,58 @@ export default function AdminConsole({ userId, userEmail }: { userId: string | n
       <h3 style={{ marginTop: 16 }}>Referrals — sellers reported to you by referrers</h3>
       <p style={{ fontSize: 12.5, color: '#94a3b8', maxWidth: 760 }}>
         These are submissions addressed to you by the referrers who sent them — not a peek into
-        anyone&rsquo;s workspace. Work each one like a lead (a referral is not consent), and set its
-        status so the referrer sees where it stands. When a referred deal closes and funds, record the
-        referrer&rsquo;s $1,000 on the deal&rsquo;s disbursements.
+        anyone&rsquo;s workspace. Work each one like a lead (a referral is not consent). Convert a
+        referral into a lead on your own board with one tap — from then on its status follows the
+        lead itself, and the referrer sees the lead&rsquo;s real status in their portal. For a
+        referral you have not converted, set its status by hand so the referrer sees where it
+        stands. When a referred deal closes and funds, record the referrer&rsquo;s $1,000 on the
+        Payouts &amp; W-9 desk (in Operator Stats) — the referrer sees it as Paid the moment it is
+        recorded, and not before.
       </p>
       {refsErr && <p style={{ fontSize: 13, color: '#fbbf24' }}>{refsErr}</p>}
+      {refMsg && <p style={{ fontSize: 13 }}>{refMsg}</p>}
       {refs === null && !refsErr ? (
         <p style={{ fontSize: 13 }}>Loading referrals…</p>
       ) : refs && refs.length === 0 ? (
         <p style={{ fontSize: 13 }}>No referrals yet.</p>
       ) : refs ? (
         <ul style={{ fontSize: 13, paddingLeft: 18 }}>
-          {refs.map((r) => (
-            <li key={r.id} style={{ marginBottom: 8 }}>
-              <strong>{r.property_address}</strong>{r.city ? ` — ${r.city}, ${r.state || ''} ${r.zip || ''}` : ''}
-              {r.seller_name ? ` · seller: ${r.seller_name}` : ''}
-              {` · from ${r.referrer_email} · “${r.relationship}”`}
-              {' '}
-              <select
-                value={r.status}
-                onChange={async (e) => {
-                  const ok = await setReferralStatus(r.id as string, e.target.value as ReferralStatus);
-                  if (ok) loadAllReferrals().then(setRefs).catch(() => {});
-                }}
-              >
-                <option value="received">Received</option>
-                <option value="working">In progress</option>
-                <option value="closed">Closed — $1,000 earned</option>
-                <option value="dead">Not moving forward</option>
-              </select>
-              {r.notes ? <span style={{ color: '#94a3b8' }}> · {r.notes}</span> : null}
-            </li>
-          ))}
+          {refs.map((r) => {
+            const lead = r.converted_lead_id ? leadsById.get(r.converted_lead_id) : undefined;
+            return (
+              <li key={r.id} style={{ marginBottom: 8 }}>
+                <strong>{r.property_address}</strong>{r.city ? ` — ${r.city}, ${r.state || ''} ${r.zip || ''}` : ''}
+                {r.seller_name ? ` · seller: ${r.seller_name}` : ''}
+                {` · from ${r.referrer_email} · “${r.relationship}”`}
+                {' '}
+                {r.converted_lead_id ? (
+                  <span>
+                    · <strong>Lead created</strong> — status follows the lead: <em>{lead ? lead.status : 'lead not loaded'}</em>{' '}
+                    {onOpenLeads && <button onClick={onOpenLeads}>Open in Leads</button>}
+                  </span>
+                ) : (
+                  <span>
+                    <select
+                      value={r.status}
+                      onChange={async (e) => {
+                        const ok = await setReferralStatus(r.id as string, e.target.value as ReferralStatus);
+                        if (ok) loadAllReferrals().then(setRefs).catch(() => {});
+                      }}
+                    >
+                      <option value="received">Received</option>
+                      <option value="working">In progress</option>
+                      <option value="closed">Closed</option>
+                      <option value="dead">Not moving forward</option>
+                    </select>{' '}
+                    <button onClick={() => convertRef(r)} disabled={convertingId === r.id}>
+                      {convertingId === r.id ? 'Creating lead…' : 'Create lead from this referral'}
+                    </button>
+                  </span>
+                )}
+                {r.notes ? <span style={{ color: '#94a3b8' }}> · {r.notes}</span> : null}
+              </li>
+            );
+          })}
         </ul>
       ) : null}
     </section>

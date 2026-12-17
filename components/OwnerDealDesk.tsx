@@ -12,7 +12,8 @@ import { loadAllReferrals, type Referral } from '../lib/portals';
 // invented fees: the only money printed is real data (a county
 // assessed value the owner entered) and the one obligation the
 // referrer lane creates — $1,000 to the referrer when a referred
-// deal closes and funds, which the owner settles by hand.
+// deal closes and funds, which the owner pays herself outside
+// the platform and records on the Payouts & W-9 desk (Slice 175).
 
 const LEAD_NEXT: Record<string, string> = {
   new: 'Call the seller — then log the outcome in Comms Center.',
@@ -27,7 +28,7 @@ const LEAD_NEXT: Record<string, string> = {
 const REF_NEXT: Record<string, string> = {
   received: 'Call the seller — on platform-direct deals, the company is the buyer of record.',
   working: 'Get it under contract, then it joins your pipeline.',
-  closed: 'Closed — the $1,000 referral payout to the referrer is due from the deal proceeds (you settle it by hand and record it on the deal).',
+  closed: 'Closed — the $1,000 referral payout to the referrer is due from the deal proceeds (you pay it outside the platform and record it on the Payouts & W-9 desk, where the referrer can see it).',
   dead: 'Not moving forward — nothing owed.',
 };
 
@@ -62,14 +63,20 @@ export default function OwnerDealDesk({ userId }: { userId: string }) {
         <p style={{ fontSize: 13.5, color: '#94a3b8' }}>None yet — referrers bring sellers to this desk.</p>
       ) : (
         <ul style={{ fontSize: 13.5, paddingLeft: 18 }}>
-          {refs.map((r) => (
-            <li key={r.id} style={{ marginBottom: 8 }}>
-              <strong>{r.property_address}</strong>{r.city ? `, ${r.city}, ${r.state || ''}` : ''} — from {r.seller_name || 'the seller'}
-              {' · '}<em>{r.status}</em>
-              <br />
-              <span style={{ color: '#94a3b8' }}>Next: {REF_NEXT[r.status] || 'Work it.'}</span>
-            </li>
-          ))}
+          {refs.map((r) => {
+            // Slice 175 — a converted referral's status is the
+            // LEAD's status, read from the lead row this desk
+            // already loaded (never the referral's stale word).
+            const lead = r.converted_lead_id ? leads.find((l) => l.id === r.converted_lead_id) : undefined;
+            return (
+              <li key={r.id} style={{ marginBottom: 8 }}>
+                <strong>{r.property_address}</strong>{r.city ? `, ${r.city}, ${r.state || ''}` : ''} — from {r.seller_name || 'the seller'}
+                {' · '}<em>{lead ? `lead · ${lead.status}` : r.status}</em>
+                <br />
+                <span style={{ color: '#94a3b8' }}>Next: {lead ? (LEAD_NEXT[lead.status] || 'Work it.') : (REF_NEXT[r.status] || 'Work it.')}</span>
+              </li>
+            );
+          })}
         </ul>
       )}
 

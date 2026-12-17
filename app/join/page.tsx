@@ -94,7 +94,7 @@ const CARDS: JoinCard[] = [
     key: 'agent',
     icon: '🤝',
     title: 'Real estate agent',
-    body: 'Connect your clients\u2019 properties with matching buyers.',
+    body: 'Send your clients\u2019 properties to the platform operator as seller referrals. The operator works each one as a lead, you follow its real status in your portal, and you earn $1,000 when a referred deal closes and funds.',
     note: 'Real estate agent — joins as a referrer.',
     cta: 'Join as a real estate agent — free',
     role: 'referrer',
