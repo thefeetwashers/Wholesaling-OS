@@ -44,8 +44,9 @@ import {
   cleanOfferText as clean,
 } from '../lib/offer-documents';
 import { documentEmailConfigured, sendDocumentEmail, DOCUMENT_PROVIDER_LABELS } from '../lib/document-send';
+import { CONTRACT_CHECKLISTS, buildChecklistText } from '../lib/creative-finance';
 
-type DocTab = 'agreement' | 'assignment' | 'note';
+type DocTab = 'agreement' | 'assignment' | 'note' | 'checklist-subto' | 'checklist-sellerfin';
 
 export default function OfferDocuments({
   offer,
@@ -121,11 +122,21 @@ export default function OfferDocuments({
           ? assignmentReason
           : ''
         : '';
+  // Slice 179 — the two creative-finance checklists need no
+  // typed numbers, so Print is never gated on their tabs.
   const printBlocked = activeReason !== '';
 
   const printId = `offer-docs-print-${offer.id || 'new'}`;
   const docText =
-    tab === 'agreement' ? buildPurchaseAgreement(offer, name) : tab === 'assignment' ? buildAssignmentContract(offer, name) : '';
+    tab === 'agreement'
+      ? buildPurchaseAgreement(offer, name)
+      : tab === 'assignment'
+        ? buildAssignmentContract(offer, name)
+        : tab === 'checklist-subto'
+          ? buildChecklistText(CONTRACT_CHECKLISTS[0])
+          : tab === 'checklist-sellerfin'
+            ? buildChecklistText(CONTRACT_CHECKLISTS[1])
+            : '';
   const noteText = buildRealtorNote(offer, name);
 
   function printDoc() {
@@ -203,7 +214,9 @@ export default function OfferDocuments({
         contracts are never sent from here; the realtor cover note can be, through your own email provider, from
         its own tab below. Blank lines stay blank: earnest money, dates, and the end buyer are filled in by
         hand when they are real. These drafts are not legal advice — have your own attorney or title company
-        review before signing or relying on them.
+        review before signing or relying on them. The last two tabs are Florida checklists for a Subject-To or a
+        Seller Financing structure — checklists for working with your own Florida real estate attorney. The
+        platform does not draft the addenda, notes, or mortgages on those lists.
       </p>
       {buyerName === '' && (
         <p style={{ fontSize: 12.5, color: '#92400e', background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 8, padding: '8px 10px', margin: '0 0 10px' }}>
@@ -221,6 +234,12 @@ export default function OfferDocuments({
         </button>
         <button type="button" style={tabBtn(tab === 'note')} onClick={() => setTab('note')}>
           Realtor cover note
+        </button>
+        <button type="button" style={tabBtn(tab === 'checklist-subto')} onClick={() => setTab('checklist-subto')}>
+          Subject-To checklist
+        </button>
+        <button type="button" style={tabBtn(tab === 'checklist-sellerfin')} onClick={() => setTab('checklist-sellerfin')}>
+          Seller Financing checklist
         </button>
       </div>
 

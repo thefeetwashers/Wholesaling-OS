@@ -52,6 +52,7 @@ import ClosingTracker from '../../components/ClosingTracker';
 import { buyerTotal, money as dealMoney } from '../../lib/deal-pricing';
 import RealtorForeclosureDesk, { type AcquirePrefill } from '../../components/RealtorForeclosureDesk';
 import ListingSourcesDesk from '../../components/ListingSourcesDesk';
+import CreativeFinanceDesk from '../../components/CreativeFinanceDesk';
 
 const money = (n: number | null | undefined): string =>
   n == null ? 'not provided' : `$${Math.round(n).toLocaleString()}`;
@@ -592,6 +593,8 @@ export default function AcquirePage() {
           )}
         </>
       )}
+
+      <CreativeFinanceDesk />
 
       <RealtorForeclosureDesk onStartOffer={applyPrefill} />
 

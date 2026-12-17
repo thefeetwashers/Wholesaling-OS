@@ -349,6 +349,262 @@ export const DAY7_QUIZ: QuizQuestion[] = [
 
 export const DAY7_PASS_MARK = 4;
 
+// ---------------------------------------------------------------------------
+// Slice 179 — Creative Finance module. A separate, additive set
+// of lessons in the bootcamp's shape, rendered below the 7-day
+// bootcamp on /school. It is deliberately NOT part of BOOTCAMP:
+// bootcamp progress is keyed by day_number (1–7) in
+// school_progress, and this module adds no days, writes no
+// progress, and touches no badge — existing students' records
+// are exactly as they were. Its self-check quiz is answered and
+// scored on the page only; nothing is stored.
+//
+// Every lesson carries the standing framing: education only,
+// not legal or financial advice, verify with a Florida real
+// estate attorney. No firm, lender, servicer, or guide is named
+// as a partner or a recommendation anywhere in these lessons.
+// ---------------------------------------------------------------------------
+
+export interface CreativeFinanceLesson {
+  slug: string;
+  icon: string;
+  title: string;
+  dek: string;
+  minutes: number;
+  steps: BootcampStep[];
+  links: { label: string; href: string }[];
+}
+
+export const CREATIVE_FINANCE_FRAMING =
+  'Education only — not legal or financial advice. Creative structures carry real legal risk. Verify any deal structure with an investor-friendly Florida real estate attorney before you sign anything.';
+
+export const CREATIVE_FINANCE_LESSONS: CreativeFinanceLesson[] = [
+  {
+    slug: 'cf-1-the-five-strategies',
+    icon: '🧩',
+    title: 'Creative Finance — The Five Strategies',
+    dek: 'Non-traditional ways to buy, control, or wholesale a property without a standard bank mortgage or a large down payment — and the risk each one carries, stated in full.',
+    minutes: 8,
+    steps: [
+      {
+        h: 'Why creative finance exists',
+        body: [
+          'Creative finance is a set of non-traditional acquisition and funding strategies that let an investor buy, control, or wholesale a property without relying on a standard bank mortgage or a large down payment. These methods solve seller pain points — low equity, urgent timelines, properties needing repairs — while preserving a low existing interest rate that no new loan could match.',
+          'None of them removes risk. Each one moves risk somewhere specific, and this module names where. A structure you cannot explain the downside of is a structure you are not ready to offer a seller.',
+        ],
+      },
+      {
+        h: 'Subject-To ("Sub-To")',
+        body: [
+          'The buyer takes title by deed, while the seller\u2019s existing mortgage stays in place and the buyer makes the payments. The loan is not formally assumed — the buyer takes the property "subject to" the debt already on it.',
+          'Best fit: low-equity or distressed sellers who need debt relief and hold a low rate — 2.5% to 4% — worth preserving.',
+          'The primary risk, in full: the lender\u2019s due-on-sale clause. Transferring title without the lender\u2019s consent gives the lender the contractual right to call the entire loan due. Keeping the payments current does not remove that right; both parties sign an acknowledgment that names it.',
+        ],
+      },
+      {
+        h: 'Seller Financing',
+        body: [
+          'The seller acts as the bank, carrying a promissory note secured by a mortgage for the purchase price, minus any down payment. The buyer pays the seller monthly, like a loan — because it is one.',
+          'Best fit: free-and-clear owners who want passive monthly installment income and the tax timing of an installment sale.',
+          'The primary risk: balloon terms are typically short — 3 to 7 years. The buyer must refinance or sell before the balloon matures, or the deal unwinds at the worst moment.',
+        ],
+      },
+      {
+        h: 'The Hybrid, and the Wraparound',
+        body: [
+          'A Hybrid combines a subject-to takeover of the underlying first mortgage with a seller-financed second lien covering the seller\u2019s remaining equity. It fits a seller who has both a low-rate loan and real equity. Its risk is operational: two separate payment streams every month, and subordination questions if the buyer later refinances.',
+          'A Wraparound Mortgage is a new, larger mortgage the seller creates around the existing loan, usually at a higher rate, keeping the spread. In Florida a wrap requires third-party loan servicing and strict compliance with the federal Dodd-Frank and SAFE Act rules — it is the most compliance-heavy structure in this module.',
+        ],
+      },
+      {
+        h: 'Lease Option and Novation',
+        body: [
+          'A Lease Option controls a property under a lease with an exclusive right to buy it later at a price agreed today. A Novation partners with the seller to renovate and market the property on the MLS to a retail buyer, replacing the original contract with the retail buyer\u2019s.',
+          'Both fit sellers who want a retail price, cannot discount for cash, or need time before moving. Both carry timing risk: the market can drop before an option is exercised, and a retail buyer\u2019s financing can delay a novation past every date on the calendar.',
+          CREATIVE_FINANCE_FRAMING,
+        ],
+      },
+    ],
+    links: [
+      { label: 'Run these structures on the Creative Finance Desk', href: '/acquire' },
+      { label: 'Day 5 — Equitable Interest & Assignment Contracts', href: '/school' },
+    ],
+  },
+  {
+    slug: 'cf-2-strategies-by-property-type',
+    icon: '🏠',
+    title: 'Creative Finance — Matching the Strategy to the Property',
+    dek: 'The same structure does not fit every property. Single-family, multifamily, and vacant land each have a structure that fits and risks that are theirs alone.',
+    minutes: 6,
+    steps: [
+      {
+        h: 'Single-family homes: Subject-To or Hybrid',
+        body: [
+          'A single-family seller with a low-rate loan and little equity is the classic subject-to fit; add real equity and the hybrid — subject-to first, seller-carry second — pays that equity out over time.',
+          'Florida-specific check: homeowners insurance costs in Florida have surged. Before taking over payments, verify whether the seller\u2019s existing escrow account has a shortage. A shortage you did not price in becomes your bill in the first year.',
+        ],
+      },
+      {
+        h: 'Multifamily (2–4+ units): Seller Financing or a Master Lease Option',
+        body: [
+          'On multifamily, the numbers run on Net Operating Income. Commercial and DSCR lenders underwrite the building\u2019s NOI, so a seller-financed purchase — or a Master Lease Option that lets you operate the building first — can raise rents and stabilize the property before you refinance the seller out.',
+          'A master lease is control before ownership: you run operations and cash flow under the lease, with the right to buy. The risk is the same one every operator carries — the building\u2019s expenses are yours from day one, whether the refinance comes or not.',
+        ],
+      },
+      {
+        h: 'Vacant land and infill lots: pure Seller Financing',
+        body: [
+          'Land rarely carries an existing mortgage, which makes seller financing straightforward: a note at a negotiated rate — the range runs from 0% to about 6% in the deals this structure is used for — with a balloon in 3 to 7 years.',
+          'If you plan to split or develop the parcel, the note needs a subdivision / release clause, so pieces of the land can be released from the lien as they are sold or built on. Without that clause, the whole parcel stays collateral for the whole debt.',
+          CREATIVE_FINANCE_FRAMING,
+        ],
+      },
+    ],
+    links: [{ label: 'Run these structures on the Creative Finance Desk', href: '/acquire' }],
+  },
+  {
+    slug: 'cf-3-florida-guardrails',
+    icon: '🛡️',
+    title: 'Creative Finance — Florida Guardrails',
+    dek: 'The safeguards that are not optional in Florida: loan servicing, an investor-friendly attorney, insurance, federal seller-financing rules, the tax stamps, and the statutory disclosures.',
+    minutes: 8,
+    steps: [
+      {
+        h: 'Third-party loan servicing, and a specialized attorney',
+        body: [
+          'Route the payments through a licensed loan servicing company, so the seller has verifiable proof that their underlying mortgage is being paid on time. On a subject-to deal, the seller\u2019s credit rides on your payments — the servicer\u2019s record is how they know, and how you prove it.',
+          'Standard title companies often decline subject-to and wrap transactions. Work with an investor-friendly Florida real estate attorney — hired by you, for your deal — to draft the disclosures, the authorization to release information, and compliant notes. This platform names no firm and recommends none; finding yours is part of setting up the business.',
+        ],
+      },
+      {
+        h: 'Insurance updates',
+        body: [
+          'When you take title, update the insurance: a landlord or commercial dwelling policy listing your purchasing entity as the named insured and the underlying lender as the mortgagee. The seller\u2019s old homeowners policy does not follow the deed, and a claim on the wrong policy is a claim denied.',
+        ],
+      },
+      {
+        h: 'Federal seller-financing rules (Regulation Z)',
+        body: [
+          'Under federal Regulation Z (12 CFR \u00a7 1026.36), a seller financing more than 1 to 3 owner-occupied residential properties in a 12-month period may trigger Licensed Mortgage Loan Originator (MLO) licensing and Ability-to-Repay requirements.',
+          'Business-purpose investment properties are generally exempt — a loan to an entity for a genuine investment property is a different animal from financing a family\u2019s home. "Generally" is doing work in that sentence: your attorney confirms which side of the line your deal sits on before closing, not after.',
+        ],
+      },
+      {
+        h: 'Florida\u2019s taxes and rate cap on the note',
+        body: [
+          'A recorded mortgage in Florida carries two charges on the debt itself: Documentary Stamp Tax at $0.35 per $100 of debt, and the Nonrecurring Intangible Tax at $2.00 per $1,000 of debt. Both are accounted for at closing — neither is optional, and both belong in your deal math from the first worksheet.',
+          'Florida usury law caps interest at 18% per annum for loans under $500,000. A seller-carry note is priced well under that in any normal deal, but the cap exists and your attorney confirms the note sits inside it.',
+        ],
+      },
+      {
+        h: 'The statutory disclosures, by number',
+        body: [
+          'Even in off-market creative deals, Florida law requires specific disclosures at or before contract execution where they apply: Radon Gas (Fla. Stat. \u00a7 404.056), the Property Tax Summary (\u00a7 689.261), the Flood Disclosure (\u00a7 689.302), and HOA / Condo summaries (\u00a7\u00a7 720.401 / 718.503).',
+          'A creative structure does not exempt a deal from a single one of them. They ride along with the Subject-To checklist in the Under Contract Kit.',
+          CREATIVE_FINANCE_FRAMING,
+        ],
+      },
+    ],
+    links: [
+      { label: 'Print the checklists from an offer\u2019s Under Contract Kit', href: '/acquire' },
+      { label: 'Day 4 — Compliant Outreach & Consent Rules', href: '/school' },
+    ],
+  },
+  {
+    slug: 'cf-4-the-three-exits',
+    icon: '🚪',
+    title: 'Creative Finance — The Three Exits',
+    dek: 'Assign the contract, hold the rental, or resell on a wrap. What each exit actually is, what the math shape looks like, and the legal line each one walks.',
+    minutes: 8,
+    steps: [
+      {
+        h: 'Exit A: Wholesale assignment — fast cash, zero management',
+        body: [
+          'You lock up the creative contract with "and/or Assigns" language and an explicit assignment clause, then assign your equitable contract interest to a buy-and-hold investor for an assignment fee. The end buyer brings the seller\u2019s down payment, your fee, and the closing costs to the table; you walk away with the fee and no ongoing liability.',
+          'The Florida line, in plain words: under Florida Statutes Chapter 475, marketing a property you do not own without a real estate license is a third-degree felony. Market only your assignable contract rights, to vetted buyers — never the physical property itself. Day 5 of the bootcamp teaches the same rule for standard contracts; it applies with the same force here.',
+        ],
+      },
+      {
+        h: 'Exit B: Buy & hold — the monthly spread',
+        body: [
+          'You close in your entity, place a tenant, and hold. On a hybrid, the rent has to cover two loans: the combined debt service comes off the rent first, then taxes and insurance, and what is left is before maintenance, vacancy, management, and reserves — the hold check on the Creative Finance Desk stops at exactly that line and labels it.',
+          'The equity story is real but slow: two amortizing loans pay down while a tenant pays the rent. Nothing about it is fast, and this platform promises no return on it — the analyzer shows arithmetic on your numbers, never a projection.',
+        ],
+      },
+      {
+        h: 'Exit C: Wraparound resale — "create the bank"',
+        body: [
+          'You take title, then resell to an end buyer — often a self-employed buyer who cannot qualify for a traditional bank loan — at a higher price, carrying a wraparound mortgage at a higher rate than your underlying loans. The buyer pays the wrap payment to a third-party loan servicer; the servicer pays your underlying obligations and passes you the spread, and the down-payment difference is cash at the front.',
+          'The compliance note is not fine print: selling on a wrap to an owner-occupant triggers Dodd-Frank Ability-to-Repay rules, so a licensed Florida Mortgage Loan Originator underwrites the end buyer. Every wrap payment route runs through the servicer — never through your own bank account and a promise.',
+          CREATIVE_FINANCE_FRAMING,
+        ],
+      },
+    ],
+    links: [
+      { label: 'Run the wrap spread on the Creative Finance Desk', href: '/acquire' },
+      { label: 'Day 6 — Double Close & Transactional Funding', href: '/school' },
+    ],
+  },
+];
+
+// Creative Finance self-check: 5 questions, every answer taught
+// in the lessons above. Scored on the page only — no progress
+// row, no badge, nothing stored.
+export const CREATIVE_FINANCE_QUIZ: QuizQuestion[] = [
+  {
+    question: 'What is the primary risk of a Subject-To deal?',
+    options: [
+      'The seller\u2019s due-on-sale clause can raise the interest rate',
+      'The lender\u2019s due-on-sale clause gives the lender the right to call the loan due when title transfers without its consent',
+      'The buyer must qualify for a new mortgage',
+      'The property cannot be insured',
+    ],
+    answer: 1,
+    why: 'Lesson 1: transferring title without the lender\u2019s consent triggers the due-on-sale right — payments staying current does not remove it.',
+  },
+  {
+    question: 'How much is Florida\u2019s Documentary Stamp Tax on a mortgage?',
+    options: ['$0.35 per $100 of the debt', '$2.00 per $1,000 of the debt', '18% of the debt', 'There is no such tax'],
+    answer: 0,
+    why: 'Lesson 3: Documentary Stamp Tax is $0.35 per $100 of debt. The $2.00 per $1,000 figure is the separate Nonrecurring Intangible Tax.',
+  },
+  {
+    question: 'Under Florida Statutes Chapter 475, what may you market as a wholesaler?',
+    options: [
+      'Any property you have under contract, as if it were yours',
+      'Only your assignable contract rights — never a property you do not own',
+      'The seller\u2019s mortgage, to other investors',
+      'Properties listed by other wholesalers',
+    ],
+    answer: 1,
+    why: 'Lesson 4: marketing a property you do not own without a real estate license is a third-degree felony. You market your contract rights, never the house.',
+  },
+  {
+    question: 'You resell on a wraparound mortgage to a buyer who will live in the home. What does the law require?',
+    options: [
+      'Nothing extra — wraps are unregulated',
+      'The buyer pays you directly, no servicer needed',
+      'A licensed Mortgage Loan Originator underwrites the buyer under Dodd-Frank Ability-to-Repay rules, and payments run through a third-party loan servicer',
+      'The underlying lender must refinance the loan first',
+    ],
+    answer: 2,
+    why: 'Lessons 1 and 4: an owner-occupant wrap triggers Dodd-Frank Ability-to-Repay — a licensed Florida MLO underwrites the buyer, and a licensed servicer routes the payments.',
+  },
+  {
+    question: 'A seller finances more than 1 to 3 owner-occupied homes in 12 months. What can that trigger under Regulation Z?',
+    options: [
+      'A higher documentary stamp tax',
+      'Licensed Mortgage Loan Originator (MLO) and Ability-to-Repay requirements',
+      'An automatic due-on-sale call',
+      'Nothing — seller financing is always exempt',
+    ],
+    answer: 1,
+    why: 'Lesson 3: past the 1-to-3 owner-occupied threshold in 12 months, MLO licensing and Ability-to-Repay rules can apply. Business-purpose investment loans to an entity are generally exempt — an attorney confirms which side your deal is on.',
+  },
+];
+
+export const CREATIVE_FINANCE_QUIZ_PASS_MARK = 4;
+
 export interface SchoolProgress {
   id?: string;
   user_id?: string;
