@@ -245,6 +245,102 @@ export function buildVettingChecklistText(): string {
 }
 
 // ---------------------------------------------------------------------------
+// Slice 181 — the fee-collection papers: the Florida Written
+// Assignment & Equitable Interest Disclosure, the Title
+// Company Disbursement Instruction Sheet, and the Collecting
+// Your Fee checklist.
+//
+// DIGIT RULE for the disclosure and the disbursement sheet:
+// they contain NO digits at all — every amount, date, and
+// deadline is a blank line the parties fill in by hand, so no
+// figure can ever be mistaken for a platform default. (The
+// checklist below is a process list, not a document a party
+// signs; it carries no amounts either — the earnest money on
+// a deal is that deal's own typed term, never a number this
+// platform suggests.)
+// ---------------------------------------------------------------------------
+
+export function buildAssignmentDisclosureText(): string {
+  const lines: string[] = [
+    'FLORIDA WRITTEN ASSIGNMENT & EQUITABLE INTEREST DISCLOSURE',
+    '',
+    CLAUSE_TEMPLATE_HEADER,
+    '',
+    'Property: ______________________________________________',
+    'Seller name(s): ______________________________________________',
+    'Buyer / assignor: ______________________________________________',
+    '',
+    'The undersigned Seller acknowledges and agrees to each of the following, in plain words, before closing:',
+    '',
+    '\u2022  Buyer is acquiring an equitable interest in the Property under a written purchase agreement \u2014 Buyer does not yet own the Property, and this disclosure is not a deed.',
+    '\u2022  Buyer may assign that equitable interest, and the purchase agreement itself, to another buyer before closing, and may earn a profit \u2014 an assignment fee \u2014 on that assignment. The amount of any assignment fee is set in the separate assignment agreement between Buyer and the assignee; it is not set by this disclosure and no amount is stated here.',
+    '\u2022  Buyer may market its assignable contract interest to prospective assignees. Buyer does not market the Property itself, which Buyer does not own.',
+    '\u2022  If an assignment happens, the assignee steps into Buyer\u2019s place under the purchase agreement and must perform its terms, including the closing. Seller\u2019s price and terms under the purchase agreement do not change because of an assignment.',
+    '\u2022  Seller has had the opportunity to have this disclosure and the purchase agreement reviewed by Seller\u2019s own attorney before signing, and signs this disclosure freely.',
+    '',
+    'Seller signature: ______________________________  Date: ______________',
+    'Seller signature: ______________________________  Date: ______________',
+    'Buyer / assignor signature: ______________________________  Date: ______________',
+  ];
+  return lines.join('\n');
+}
+
+export const DISBURSEMENT_HEADER =
+  'An operational instruction sheet for the closing agent \u2014 not a legal document. Every amount and instruction on it is a blank the parties complete for their own file; the closing agent\u2019s own figures and procedures govern.';
+
+export function buildDisbursementInstructionText(): string {
+  const lines: string[] = [
+    'TITLE COMPANY DISBURSEMENT INSTRUCTION SHEET \u2014 ASSIGNMENT FEE',
+    '',
+    DISBURSEMENT_HEADER,
+    '',
+    'Property: ______________________________________________',
+    'File / escrow reference: ______________________________________________',
+    'Seller name(s): ______________________________________________',
+    'Assignor (the wholesaler): ______________________________________________',
+    'Assignee (the end buyer): ______________________________________________',
+    'Closing agent / escrow officer: ______________________________________________',
+    '',
+    'INSTRUCTIONS FOR THE ESCROW OFFICER',
+    '',
+    '\u2610  Show the assignment fee as its own separate line on the settlement statement, payable to the assignor named above \u2014 not folded into the contract price and not netted against any other charge.',
+    '     Assignment fee amount: $______________  Payable to: ______________________________________________',
+    '\u2610  Credit the earnest money deposit already held in escrow toward the assignee\u2019s cash to close.',
+    '     Earnest money held: $______________  Received from: ______________________________________________  On: ______________',
+    '\u2610  Confirm the total cash to close with the assignee before the signing appointment, broken out as follows:',
+    '     Cash down payment to Seller: $______________',
+    '     Assignment fee (line above): $______________',
+    '     Closing costs and title charges: $______________',
+    '     State documentary stamps / transfer taxes: $______________',
+    '     Arrears to be cured at closing, if any: $______________',
+    '     Less earnest money already held: \u2212 $______________',
+    '     TOTAL CASH TO CLOSE: $______________',
+    '\u2610  Disburse the assignment fee to the assignor at funding, by the method the assignor and the closing agent agree in writing. Wire instructions are completed by the closing agent through its own secure process \u2014 they are never written on this sheet and never sent by ordinary email.',
+    '\u2610  Before disbursing, confirm the deed has been signed and the file is cleared to record, and that the fee line on the final settlement statement matches the assignment agreement the parties signed.',
+    '',
+    'Prepared by: ______________________________  Date: ______________',
+    'Acknowledged by the closing agent: ______________________________  Date: ______________',
+  ];
+  return lines.join('\n');
+}
+
+export function buildFeeCollectionChecklistText(): string {
+  const lines: string[] = [
+    'COLLECTING YOUR FEE \u2014 THE ASSIGNMENT FEE CHECKLIST',
+    '',
+    'How an assignment fee actually reaches you: it is paid by the closing agent out of escrow at closing, as its own line on the settlement statement. It is never paid by the seller handing you money, and this platform never touches it \u2014 the platform records payments after the fact; it does not move them.',
+    '',
+    '\u2610  Assignable contract, signed. The purchase agreement carries the assignment language (the Assignment & Wholesaling Protection clause in the clause packet) and the seller has signed the Florida Written Assignment & Equitable Interest Disclosure in this Kit.',
+    '\u2610  Assignment signed through the platform\u2019s existing draft. Use the Assignment of Contract (DRAFT) tab in this same Under Contract Kit, on the offer \u2014 it is generated from the offer\u2019s own typed numbers. There is no second assignment generator, and the fee on it is the fee you typed on the offer, never a platform figure.',
+    '\u2610  Earnest money wired to the title company. The amount and whether it is refundable are the deal\u2019s own terms, typed by you into your documents \u2014 this platform sets no earnest-money amount and no default. Confirm the title company actually received it; a promise of a wire is not a deposit.',
+    '\u2610  Package sent to the closing agent: the signed purchase agreement, the signed assignment, the signed disclosure, and the Disbursement Instruction Sheet from this Kit, completed for this file.',
+    '\u2610  Fee line verified before signing. Read the preliminary settlement statement and find your assignment fee as its own line, in the right amount, payable to your entity. If it is missing or wrong, stop and have it corrected before anyone signs \u2014 after funding is the wrong time to discover it.',
+    '\u2610  Fee recorded after closing. When the wire lands, record the payment on the Payouts & W-9 desk so your books, your tax records, and any partner split all read from the same number.',
+  ];
+  return lines.join('\n');
+}
+
+// ---------------------------------------------------------------------------
 // Florida creative closing workflow — the five steps, in
 // order. Day ranges are the typical ranges from practice,
 // labeled as typical everywhere they render.

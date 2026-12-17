@@ -19,6 +19,7 @@ import DashboardBand from '../components/DashboardBand';
 import CommandCenter from '../components/CommandCenter';
 import DealFlow from '../components/DealFlow';
 import FirstDealPath from '../components/FirstDealPath';
+import CreativeDealPath from '../components/CreativeDealPath';
 import DeskSetupChecklist from '../components/DeskSetupChecklist';
 import Sprint from '../components/Sprint';
 import DealRadar from '../components/DealRadar';
@@ -456,7 +457,7 @@ export default function Home() {
 
   return (
     <div>
-      <p className="ws-buildtag">WholesalingOS — Production Build, Slice 180</p>
+      <p className="ws-buildtag">WholesalingOS — Production Build, Slice 181</p>
       {/* Slice 132, Part 5 — landing nav. Join goes to /join; Sign in
           goes to #signin, exactly the way the app already reaches
           sign-in (the AuthPanel lives in the #signin block below,
@@ -568,6 +569,13 @@ export default function Home() {
                     own real records (lib/first-deal-path) — never
                     hand-checked, never faked. */}
                 {role === 'wholesaler' && userId && <FirstDealPath userId={userId} onNavigate={setView} />}
+                {/* Slice 181 — the Creative Deal Path, directly under
+                    the First Deal Path: the beginner's A-to-Z for
+                    creative finance in the same shape, but with NO
+                    self-checks — its setup steps happen outside the
+                    portal's records, so numbered guidance is the
+                    honest form. Every action points at a real desk. */}
+                {role === 'wholesaler' && userId && <CreativeDealPath onNavigate={setView} />}
                 {/* Slice 166 — the newcomer desk-setup checklist,
                     directly under the First Deal Path: five setup
                     steps computed from the wholesaler's own real

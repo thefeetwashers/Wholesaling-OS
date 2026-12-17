@@ -45,7 +45,7 @@ import {
 } from '../lib/offer-documents';
 import { documentEmailConfigured, sendDocumentEmail, DOCUMENT_PROVIDER_LABELS } from '../lib/document-send';
 import { CONTRACT_CHECKLISTS, buildChecklistText } from '../lib/creative-finance';
-import { buildClausePacketText, buildIntakeSheetText, buildVettingChecklistText } from '../lib/creative-finance-kit';
+import { buildClausePacketText, buildIntakeSheetText, buildVettingChecklistText, buildAssignmentDisclosureText, buildDisbursementInstructionText, buildFeeCollectionChecklistText } from '../lib/creative-finance-kit';
 
 type DocTab =
   | 'agreement'
@@ -55,7 +55,10 @@ type DocTab =
   | 'checklist-sellerfin'
   | 'clauses'
   | 'intake'
-  | 'vetting';
+  | 'vetting'
+  | 'disclosure'
+  | 'disbursement'
+  | 'feechecklist';
 
 export default function OfferDocuments({
   offer,
@@ -151,7 +154,13 @@ export default function OfferDocuments({
                 ? buildIntakeSheetText()
                 : tab === 'vetting'
                   ? buildVettingChecklistText()
-                  : '';
+                  : tab === 'disclosure'
+                    ? buildAssignmentDisclosureText()
+                    : tab === 'disbursement'
+                      ? buildDisbursementInstructionText()
+                      : tab === 'feechecklist'
+                        ? buildFeeCollectionChecklistText()
+                        : '';
   const noteText = buildRealtorNote(offer, name);
 
   function printDoc() {
@@ -234,7 +243,11 @@ export default function OfferDocuments({
         platform does not draft the addenda, notes, or mortgages on those lists. The final three tabs are the
         Creative Finance Execution Kit: clause templates with blank fields for your attorney to adapt and
         approve (never filled in by the platform), a blank seller intake sheet, and the partner vetting
-        checklist. Printing is the only action those tabs offer.
+        checklist. Printing is the only action those tabs offer. The last three tabs are the Slice 181
+        fee-collection papers: the Florida Written Assignment &amp; Equitable Interest Disclosure (blanks
+        only, under the same attorney header), the Title Company Disbursement Instruction Sheet (every
+        amount a blank — this platform sets no fee and no earnest-money amount), and the Collecting Your
+        Fee checklist, which points back at the Assignment of Contract draft above rather than replacing it.
       </p>
       {buyerName === '' && (
         <p style={{ fontSize: 12.5, color: '#92400e', background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 8, padding: '8px 10px', margin: '0 0 10px' }}>
@@ -267,6 +280,15 @@ export default function OfferDocuments({
         </button>
         <button type="button" style={tabBtn(tab === 'vetting')} onClick={() => setTab('vetting')}>
           Partner vetting checklist
+        </button>
+        <button type="button" style={tabBtn(tab === 'disclosure')} onClick={() => setTab('disclosure')}>
+          Assignment disclosure (FL)
+        </button>
+        <button type="button" style={tabBtn(tab === 'disbursement')} onClick={() => setTab('disbursement')}>
+          Disbursement instruction sheet
+        </button>
+        <button type="button" style={tabBtn(tab === 'feechecklist')} onClick={() => setTab('feechecklist')}>
+          Collecting your fee — checklist
         </button>
       </div>
 

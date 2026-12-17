@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import SchoolBootcamp from '../../components/SchoolBootcamp';
 import CreativeFinanceSchool from '../../components/CreativeFinanceSchool';
+import CreativePeopleSources from '../../components/CreativePeopleSources';
 
 const COURSE_URL = 'https://wholesalingos.thefeetwashers.com/school';
 
@@ -52,6 +53,7 @@ export default function SchoolPage() {
       </p>
       <SchoolBootcamp />
       <CreativeFinanceSchool />
+      <CreativePeopleSources />
     </main>
   );
 }
