@@ -137,6 +137,45 @@ export function roundCents(n: number): number {
 }
 
 // ---------------------------------------------------------------------------
+// Florida closing taxes (Slice 180) — pure arithmetic on typed
+// values, at the rates Florida law states. These are ESTIMATES
+// for the settlement statement; the closing attorney or title
+// company computes the official figures. A negative or
+// non-finite input returns null; zero returns zero (a $0 note
+// honestly carries $0 of note tax).
+// ---------------------------------------------------------------------------
+
+// Deed documentary stamp tax: $0.70 per $100 of TOTAL
+// consideration in most Florida counties. Miami-Dade is the
+// exception: $0.60 per $100, plus a $0.45 per $100 surtax on
+// property other than a single-family residence — 1.05%
+// combined when the toggle applies. Consideration INCLUDES
+// the unpaid balance of any subject-to or assumed mortgage,
+// not just the cash that changes hands.
+export function floridaDeedDocStamps(
+  totalConsideration: number,
+  miamiDadeNonSingleFamily: boolean
+): number | null {
+  if (!Number.isFinite(totalConsideration) || totalConsideration < 0) return null;
+  const rate = miamiDadeNonSingleFamily ? 0.0105 : 0.007;
+  return totalConsideration * rate;
+}
+
+// Documentary stamp tax on a NEW promissory note (the
+// seller-carry note): $0.35 per $100 of the note's face.
+export function floridaNoteDocStamps(noteAmount: number): number | null {
+  if (!Number.isFinite(noteAmount) || noteAmount < 0) return null;
+  return noteAmount * 0.0035;
+}
+
+// Nonrecurring intangible tax on a NEW recorded mortgage:
+// $2.00 per $1,000 of the secured amount.
+export function floridaIntangibleTax(mortgageAmount: number): number | null {
+  if (!Number.isFinite(mortgageAmount) || mortgageAmount < 0) return null;
+  return mortgageAmount * 0.002;
+}
+
+// ---------------------------------------------------------------------------
 // Strategy education — the five strategies, in plain words,
 // with the primary risk stated in full on each one.
 // ---------------------------------------------------------------------------

@@ -45,8 +45,17 @@ import {
 } from '../lib/offer-documents';
 import { documentEmailConfigured, sendDocumentEmail, DOCUMENT_PROVIDER_LABELS } from '../lib/document-send';
 import { CONTRACT_CHECKLISTS, buildChecklistText } from '../lib/creative-finance';
+import { buildClausePacketText, buildIntakeSheetText, buildVettingChecklistText } from '../lib/creative-finance-kit';
 
-type DocTab = 'agreement' | 'assignment' | 'note' | 'checklist-subto' | 'checklist-sellerfin';
+type DocTab =
+  | 'agreement'
+  | 'assignment'
+  | 'note'
+  | 'checklist-subto'
+  | 'checklist-sellerfin'
+  | 'clauses'
+  | 'intake'
+  | 'vetting';
 
 export default function OfferDocuments({
   offer,
@@ -136,7 +145,13 @@ export default function OfferDocuments({
           ? buildChecklistText(CONTRACT_CHECKLISTS[0])
           : tab === 'checklist-sellerfin'
             ? buildChecklistText(CONTRACT_CHECKLISTS[1])
-            : '';
+            : tab === 'clauses'
+              ? buildClausePacketText()
+              : tab === 'intake'
+                ? buildIntakeSheetText()
+                : tab === 'vetting'
+                  ? buildVettingChecklistText()
+                  : '';
   const noteText = buildRealtorNote(offer, name);
 
   function printDoc() {
@@ -214,9 +229,12 @@ export default function OfferDocuments({
         contracts are never sent from here; the realtor cover note can be, through your own email provider, from
         its own tab below. Blank lines stay blank: earnest money, dates, and the end buyer are filled in by
         hand when they are real. These drafts are not legal advice — have your own attorney or title company
-        review before signing or relying on them. The last two tabs are Florida checklists for a Subject-To or a
+        review before signing or relying on them. Two tabs are Florida checklists for a Subject-To or a
         Seller Financing structure — checklists for working with your own Florida real estate attorney. The
-        platform does not draft the addenda, notes, or mortgages on those lists.
+        platform does not draft the addenda, notes, or mortgages on those lists. The final three tabs are the
+        Creative Finance Execution Kit: clause templates with blank fields for your attorney to adapt and
+        approve (never filled in by the platform), a blank seller intake sheet, and the partner vetting
+        checklist. Printing is the only action those tabs offer.
       </p>
       {buyerName === '' && (
         <p style={{ fontSize: 12.5, color: '#92400e', background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 8, padding: '8px 10px', margin: '0 0 10px' }}>
@@ -240,6 +258,15 @@ export default function OfferDocuments({
         </button>
         <button type="button" style={tabBtn(tab === 'checklist-sellerfin')} onClick={() => setTab('checklist-sellerfin')}>
           Seller Financing checklist
+        </button>
+        <button type="button" style={tabBtn(tab === 'clauses')} onClick={() => setTab('clauses')}>
+          Creative clause templates
+        </button>
+        <button type="button" style={tabBtn(tab === 'intake')} onClick={() => setTab('intake')}>
+          Seller intake sheet
+        </button>
+        <button type="button" style={tabBtn(tab === 'vetting')} onClick={() => setTab('vetting')}>
+          Partner vetting checklist
         </button>
       </div>
 

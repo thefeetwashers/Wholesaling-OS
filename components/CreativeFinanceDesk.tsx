@@ -23,11 +23,24 @@
 //   * Education only — not legal or financial advice. The
 //     checklists for these structures live in the Under
 //     Contract Kit on each offer; the lessons live in School.
+//
+// Slice 180 adds, under the same rules: the state picker over
+// lib/state-creative-rules (Florida the only verified state —
+// any other state shows the not-yet-verified message and
+// computes NOTHING), the Florida closing-tax panel (estimates
+// from typed numbers only), the double-close card (the
+// transactional fee is typed, never quoted; the card
+// subtracts exactly what its label names), and the five-step
+// Florida closing workflow with its day ranges labeled
+// typical, never promised.
 
 import { useState } from 'react';
 import {
   CREATIVE_STRATEGIES,
   WORKED_EXAMPLE,
+  floridaDeedDocStamps,
+  floridaIntangibleTax,
+  floridaNoteDocStamps,
   hybridMonthlyPayment,
   monthlyPI,
   remainingBalance,
@@ -35,6 +48,12 @@ import {
   roundCents,
   wrapMonthlySpread,
 } from '../lib/creative-finance';
+import {
+  STATE_CREATIVE_RULES,
+  VERIFIED_CREATIVE_STATES,
+  getStateCreativeRule,
+} from '../lib/state-creative-rules';
+import { FLORIDA_CLOSING_WORKFLOW, WORKFLOW_TYPICAL_NOTE } from '../lib/creative-finance-kit';
 
 type StrategyKey = '' | 'subject_to' | 'seller_financing' | 'hybrid' | 'wraparound' | 'lease_option' | 'hold';
 
@@ -149,6 +168,22 @@ export default function CreativeFinanceDesk() {
   const [holdTaxes, setHoldTaxes] = useState('');
   const [holdInsurance, setHoldInsurance] = useState('');
 
+  // Slice 180 — state rules + Florida closing taxes. The
+  // state picker starts with nothing chosen; every money
+  // input starts EMPTY; the Miami-Dade toggle starts off.
+  const [ruleState, setRuleState] = useState('');
+  const [taxConsideration, setTaxConsideration] = useState('');
+  const [taxNoteAmount, setTaxNoteAmount] = useState('');
+  const [miamiDade, setMiamiDade] = useState(false);
+
+  // Slice 180 — double-close exit. Fee mode starts unchosen;
+  // the fee figures are typed, never quoted by the platform.
+  const [dcFee, setDcFee] = useState('');
+  const [dcMode, setDcMode] = useState('');
+  const [dcFunded, setDcFunded] = useState('');
+  const [dcPct, setDcPct] = useState('');
+  const [dcFlat, setDcFlat] = useState('');
+
   // --- computed results (null until the needed numbers exist) ---
   const stPayment = (() => {
     const b = num(stBalance), r = num(stRate), t = num(stTerm);
@@ -219,6 +254,46 @@ export default function CreativeFinanceDesk() {
       taxesYearly: taxes,
       insuranceYearly: ins,
     });
+  })();
+
+  // Slice 180 — the selected state's rule. Taxes compute
+  // ONLY for a verified state (today: Florida). For any other
+  // state the guard below returns null before a single rate
+  // is touched — an unverified state shows no figures at all.
+  const rule = ruleState ? getStateCreativeRule(ruleState) : null;
+
+  const tax = (() => {
+    if (!rule || !rule.verified || rule.code !== 'FL') return null;
+    const consideration = num(taxConsideration);
+    const noteAmt = num(taxNoteAmount);
+    const deed = consideration !== null ? floridaDeedDocStamps(consideration, miamiDade) : null;
+    const noteStamps = noteAmt !== null ? floridaNoteDocStamps(noteAmt) : null;
+    const intangible = noteAmt !== null ? floridaIntangibleTax(noteAmt) : null;
+    const total =
+      deed !== null && noteStamps !== null && intangible !== null ? deed + noteStamps + intangible : null;
+    return { deed, noteStamps, intangible, total };
+  })();
+
+  // Slice 180 — double-close net, matching its label exactly:
+  // assignment fee − the transactional funding fee the user
+  // typed − deed doc stamps TWICE (two deeds are recorded:
+  // A→B and B→C). Nothing else is subtracted, and the label
+  // says nothing else.
+  const dc = (() => {
+    if (!tax || tax.deed === null) return null;
+    const fee = num(dcFee);
+    if (fee === null) return null;
+    let tfFee: number | null = null;
+    if (dcMode === 'percent') {
+      const funded = num(dcFunded);
+      const pct = num(dcPct);
+      tfFee = funded !== null && pct !== null ? (funded * pct) / 100 : null;
+    } else if (dcMode === 'flat') {
+      tfFee = num(dcFlat);
+    }
+    if (tfFee === null) return null;
+    const twoDeedTaxes = 2 * tax.deed;
+    return { fee, tfFee, twoDeedTaxes, net: fee - tfFee - twoDeedTaxes };
   })();
 
   const ex = WORKED_EXAMPLE;
@@ -422,6 +497,128 @@ export default function CreativeFinanceDesk() {
         </div>
       )}
 
+      <div style={{ borderTop: '1px solid #e2e8f0', marginTop: 20, paddingTop: 16 }}>
+        <h3 style={{ fontSize: 16, margin: '0 0 4px' }}>State rules &amp; Florida closing taxes</h3>
+        <p style={{ fontSize: 13, color: '#475569', margin: '0 0 10px', maxWidth: 720 }}>
+          State creative-finance rules verified in this platform: <strong>{VERIFIED_CREATIVE_STATES} of {STATE_CREATIVE_RULES.length}</strong> (Florida).
+          A state is added only when its figures have been checked against its actual statutes — never from a
+          summary, a course, or a paste.
+        </p>
+        <label style={{ ...labelStyle, maxWidth: 420 }}>
+          Property state
+          <select value={ruleState} onChange={(e) => setRuleState(e.target.value)} style={inputStyle}>
+            <option value="">Choose a state…</option>
+            {STATE_CREATIVE_RULES.map((s) => (
+              <option key={s.code} value={s.code}>
+                {s.name} ({s.code}){s.verified ? ' — verified' : ' — not yet verified'}
+              </option>
+            ))}
+          </select>
+        </label>
+
+        {rule && !rule.verified && (
+          <p style={{ fontSize: 13.5, color: '#92400e', background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 8, padding: '10px 12px', maxWidth: 720 }}>
+            State rules not yet verified for {rule.name} — the Florida figures do not apply. Confirm taxes,
+            instruments, and wholesaling rules with a local real estate attorney.
+          </p>
+        )}
+
+        {rule && rule.verified && (
+          <div>
+            <div style={{ border: '1px solid #e2e8f0', borderRadius: 8, padding: '10px 12px', marginBottom: 12, maxWidth: 720 }}>
+              <p style={{ fontSize: 13.5, margin: '0 0 4px' }}>
+                <strong>{rule.name}:</strong> {rule.securityInstrument} · {rule.foreclosureType} foreclosure · {rule.closingAgentType}
+              </p>
+              <p style={{ fontSize: 13, color: '#334155', margin: '0 0 4px' }}>
+                Deed doc stamps: {rule.deedDocStamps}. {rule.miamiDadeRule} Note doc stamps: {rule.noteDocStamps}.
+                Intangible tax: {rule.intangibleTax}.
+              </p>
+              <p style={{ fontSize: 13, color: '#334155', margin: '0 0 4px' }}>{rule.wholesalingTier}</p>
+              <p style={{ fontSize: 12.5, color: '#475569', margin: 0 }}>{rule.complianceNotes}</p>
+            </div>
+
+            <p style={{ fontSize: 13, fontWeight: 700, margin: '0 0 6px' }}>Florida closing taxes — estimate from your numbers</p>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+              <NumField
+                label="Total consideration ($) — the full price on the deed. Florida taxes the total, INCLUDING any subject-to loan balance, not just your cash down."
+                value={taxConsideration}
+                onChange={setTaxConsideration}
+                placeholder="Total consideration"
+              />
+              <NumField
+                label="New seller-carry note / mortgage amount ($) — the new note the seller carries, if any"
+                value={taxNoteAmount}
+                onChange={setTaxNoteAmount}
+                placeholder="Seller-carry amount"
+              />
+            </div>
+            <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start', fontSize: 13, margin: '2px 0 10px', maxWidth: 720 }}>
+              <input type="checkbox" checked={miamiDade} onChange={(e) => setMiamiDade(e.target.checked)} style={{ marginTop: 2 }} />
+              <span>Miami-Dade County, and the property is <strong>not</strong> a single-family residence (deed stamps become $0.60/$100 + $0.45/$100 surtax = 1.05%)</span>
+            </label>
+            {tax && (tax.deed !== null || tax.noteStamps !== null) ? (
+              <Result>
+                {tax.deed !== null && (
+                  <div>Deed documentary stamps: <strong>{money2(roundCents(tax.deed))}</strong> — on the total consideration you typed, underlying subject-to balance included.</div>
+                )}
+                {tax.noteStamps !== null && (
+                  <div>Note documentary stamps: <strong>{money2(roundCents(tax.noteStamps))}</strong> · Nonrecurring intangible tax: <strong>{money2(tax.intangible !== null ? roundCents(tax.intangible) : null)}</strong></div>
+                )}
+                {tax.total !== null && (
+                  <div>Total of the three: <strong>{money2(roundCents(tax.total))}</strong></div>
+                )}
+                <div style={{ fontSize: 12.5, color: '#475569' }}>
+                  Estimates for the settlement statement, computed from your typed numbers only. Your closing
+                  attorney or title company computes the official figures — if their statement differs, theirs
+                  governs.
+                </div>
+              </Result>
+            ) : (
+              <p style={{ fontSize: 13, color: '#475569' }}>Type the total consideration (and a seller-carry amount, if the deal has one) to see the three Florida taxes.</p>
+            )}
+
+            <p style={{ fontSize: 13, fontWeight: 700, margin: '16px 0 6px' }}>Double-close exit — two closings instead of an assignment</p>
+            <p style={{ fontSize: 13, color: '#475569', margin: '0 0 8px', maxWidth: 720 }}>
+              Where assignment is restricted, the route is a same-day double close: you close A→B on
+              transactional funding, then B→C to your end buyer. This card subtracts exactly three things:
+              your fee, the transactional funding fee <em>you</em> type (lenders&apos; fees vary — the platform
+              quotes none), and the deed doc stamps <em>twice</em>, because two deeds are recorded.
+            </p>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10 }}>
+              <NumField label="Your assignment / wholesale fee ($)" value={dcFee} onChange={setDcFee} placeholder="Your fee" />
+              <label style={labelStyle}>
+                Transactional fee is charged as
+                <select value={dcMode} onChange={(e) => setDcMode(e.target.value)} style={inputStyle}>
+                  <option value="">Choose…</option>
+                  <option value="percent">A percent of the amount funded</option>
+                  <option value="flat">A flat dollar fee</option>
+                </select>
+              </label>
+              {dcMode === 'percent' && (
+                <>
+                  <NumField label="Amount funded by the transactional lender ($)" value={dcFunded} onChange={setDcFunded} placeholder="Amount funded" />
+                  <NumField label="Transactional fee (%)" value={dcPct} onChange={setDcPct} placeholder="Fee percent" />
+                </>
+              )}
+              {dcMode === 'flat' && (
+                <NumField label="Transactional fee ($)" value={dcFlat} onChange={setDcFlat} placeholder="Fee in dollars" />
+              )}
+            </div>
+            {tax && tax.deed === null ? (
+              <p style={{ fontSize: 13, color: '#475569' }}>Type the total consideration in the tax panel above first — this card subtracts the deed doc stamps twice, so it needs that figure.</p>
+            ) : dc !== null ? (
+              <Result>
+                <div>Your fee: <strong>{money2(roundCents(dc.fee))}</strong> − transactional funding fee you typed: <strong>{money2(roundCents(dc.tfFee))}</strong> − deed doc stamps charged twice: <strong>{money2(roundCents(dc.twoDeedTaxes))}</strong></div>
+                <div>Net before any other closing costs: <strong>{money2(roundCents(dc.net))}</strong>{dc.net < 0 ? ' — negative on your numbers: this double close costs more than the fee it earns.' : ''}</div>
+                <div style={{ fontSize: 12.5, color: '#475569' }}>Title, escrow, recording, and the transactional lender&apos;s other charges come out of this next — get the lender&apos;s full fee in writing before you rely on it (see the Partner Vetting Checklist in the Under Contract Kit).</div>
+              </Result>
+            ) : (
+              <p style={{ fontSize: 13, color: '#475569' }}>Type your fee and the transactional lender&apos;s fee — as a percent of the funded amount or a flat dollar figure — to see the double-close net.</p>
+            )}
+          </div>
+        )}
+      </div>
+
       <div style={{ border: '1px dashed #94a3b8', borderRadius: 8, padding: '12px 14px', marginTop: 16, background: '#f8fafc' }}>
         <p style={{ fontSize: 12, fontWeight: 700, letterSpacing: 0.4, margin: '0 0 6px', color: '#475569' }}>
           WORKED EXAMPLE — EXAMPLE NUMBERS, NOT YOUR DEAL
@@ -464,6 +661,35 @@ export default function CreativeFinanceDesk() {
         Full lessons — strategies by property type, the Florida guardrails, and the three exits — are in the
         Creative Finance module in <a href="/school" style={{ color: '#1d4ed8', fontWeight: 700 }}>School</a>. The
         Subject-To and Seller Financing checklists print from the Under Contract Kit on any offer above.
+      </p>
+
+      <h3 style={{ fontSize: 16, margin: '20px 0 4px' }}>Florida creative closing workflow — the five steps, in order</h3>
+      <p style={{ fontSize: 12.5, color: '#92400e', margin: '0 0 10px', maxWidth: 720 }}>{WORKFLOW_TYPICAL_NOTE}</p>
+      <div style={{ display: 'grid', gap: 10 }}>
+        {FLORIDA_CLOSING_WORKFLOW.map((s) => (
+          <div key={s.step} style={{ border: '1px solid #e2e8f0', borderRadius: 8, padding: '10px 12px' }}>
+            <p style={{ fontSize: 14, fontWeight: 700, margin: '0 0 4px' }}>
+              Step {s.step} — {s.title}{' '}
+              <span style={{ fontSize: 12, fontWeight: 600, color: '#475569' }}>({s.typicalDays}, typical)</span>
+            </p>
+            <ul style={{ margin: '0 0 4px', paddingLeft: 18 }}>
+              {s.points.map((pt, i) => (
+                <li key={i} style={{ fontSize: 13, color: '#334155', marginBottom: 3 }}>{pt}</li>
+              ))}
+            </ul>
+            {s.platformPointer && (
+              <p style={{ fontSize: 12.5, color: '#475569', margin: 0 }}>
+                In this platform: {s.platformPointer.text}{' '}
+                <a href={s.platformPointer.href} style={{ color: '#1d4ed8', fontWeight: 700 }}>Open it</a>
+              </p>
+            )}
+          </div>
+        ))}
+      </div>
+      <p style={{ fontSize: 12.5, color: '#475569', margin: '12px 0 0' }}>
+        The clause templates, the Authorization to Release Information, the Due-on-Sale Acknowledgment, the
+        seller intake sheet, and the partner vetting checklist all print from the Under Contract Kit on any
+        offer — blanks only, for your attorney to adapt and approve.
       </p>
     </section>
   );
