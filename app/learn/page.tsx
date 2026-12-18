@@ -1,6 +1,7 @@
 import React from 'react';
 import type { Metadata } from 'next';
 import { LESSONS } from '../../lib/lessons';
+import { AdSenseScript } from '../../components/AdSense';
 
 // Slice 95 — WholesalingOS School, index. Public lessons that
 // teach the real routines: government doors, official records,
@@ -49,6 +50,7 @@ export default function LearnIndex() {
           Start your 90 days free
         </a>
       </section>
+      <AdSenseScript />
     </div>
   );
 }

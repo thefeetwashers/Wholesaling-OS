@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
+import { AdSenseScript } from '../../../components/AdSense';
 import {
   loadPublicSellerPage,
   type PublicSellerPage,
@@ -598,6 +599,7 @@ export default function SellerPage() {
         </div>
       )}
       {phone && <div className="ws-sticky-spacer" />}
+      <AdSenseScript />
     </div>
   );
 }

@@ -1,6 +1,7 @@
 import React from 'react';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
+import { AdSenseScript } from '../../../components/AdSense';
 import { LESSONS, lessonBySlug } from '../../../lib/lessons';
 
 // Slice 95 — one School lesson. Static-generated per lesson from
@@ -53,6 +54,7 @@ export default function LessonPage({ params }: { params: { slug: string } }) {
           <a href="/learn" style={{ color: '#7dd3fc' }}>← All lessons</a>
         </p>
       </section>
+      <AdSenseScript />
     </div>
   );
 }

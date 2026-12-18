@@ -34,6 +34,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { supabase, supabaseConfigured } from '../../lib/supabase';
+import { AdSenseScript } from '../../components/AdSense';
 import { submitTitleCompany, lookupTitleCompanyStatus, type TitleCompanyStatusResult } from '../../lib/title-companies';
 
 // Slice 171 — plain words for the three listing states, shared
@@ -283,6 +284,7 @@ export default function TitleCompaniesPage() {
         </form>
       )}
       <StatusLookup />
+      <AdSenseScript />
     </main>
   );
 }

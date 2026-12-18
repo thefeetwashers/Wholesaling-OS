@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { loadReferralPage, submitReferralLink, type ReferralLinkForm } from '../../../lib/portals';
+import { AdSenseScript } from '../../../components/AdSense';
 
 // Slice 175 — the referrer's public link (REF-3): /refer/<slug>.
 // A seller who was handed this link by a referrer submits their
@@ -138,6 +139,7 @@ export default function ReferralLinkPage() {
           </p>
         </div>
       )}
+      <AdSenseScript />
     </main>
   );
 }

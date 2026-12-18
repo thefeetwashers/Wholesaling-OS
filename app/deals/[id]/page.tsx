@@ -66,6 +66,7 @@ import { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
 import { supabase } from '../../../lib/supabase';
+import { AdSenseScript } from '../../../components/AdSense';
 import {
   fetchPublishedDealById,
   fetchMyPublishedDealById,
@@ -1736,6 +1737,7 @@ export default function DealDetailPage() {
         making a decision.
       </p>
       <p style={{ fontSize: 13, color: '#cbd5e1' }}>Signed in as: {userEmail || 'not signed in'}</p>
+      <AdSenseScript />
     </main>
   );
 }

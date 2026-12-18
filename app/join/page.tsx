@@ -36,6 +36,7 @@
 
 import { useEffect, useState } from 'react';
 import { BUYER_TYPES, isBuyerType, PENDING_BUYER_TYPE_KEY } from '../../lib/buyer-types';
+import { AdSenseScript } from '../../components/AdSense';
 
 // Query ?role= value -> card key + stored role. 'agent' maps to
 // the stored 'referrer' role, same as the card. An unknown value
@@ -251,6 +252,7 @@ export default function JoinPage() {
         Signing up creates one account under one role. If you need a second role later, tell the
         operator — roles can be switched in Your Portal.
       </p>
+      <AdSenseScript />
     </div>
   );
 }

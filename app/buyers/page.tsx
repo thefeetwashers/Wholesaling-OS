@@ -54,6 +54,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { supabase, supabaseConfigured } from '../../lib/supabase';
+import { AdSenseScript } from '../../components/AdSense';
 import StateCountyFilter from '../../components/StateCountyFilter';
 import { normalizeBuyerType, BUYER_TYPES, buyerTypeLabel } from '../../lib/buyer-types';
 import { loadMySavedSearches, saveSavedSearch, deleteSavedSearch, updateSavedSearch, savedSearchLabel, type BuyerSavedSearch } from '../../lib/saved-searches';
@@ -621,6 +622,7 @@ export default function BuyersDirectory() {
         buy boxes their owners published appear in this directory, and only with the criteria
         they chose to publish.
       </p>
+      <AdSenseScript />
     </div>
   );
 }

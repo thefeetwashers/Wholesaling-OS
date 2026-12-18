@@ -30,6 +30,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { supabase } from '../../lib/supabase';
+import { AdSenseScript } from '../../components/AdSense';
 import { fetchPublishedDeals, DEAL_CONDITIONS, type PublishedDeal } from '../../lib/published-deals';
 import { fetchFundReadyMap } from '../../lib/fund-ready';
 import DealStatusBadge from '../../components/DealStatusBadge';
@@ -315,6 +316,7 @@ export default function DealsPage() {
         WholesalingOS is a connection platform, not a broker, lender, title company, or legal advisor. Have a property to submit?{' '}
         <Link href="/#signin">Sign in</Link> and publish it from your leads.
       </p>
+      <AdSenseScript />
     </main>
   );
 }

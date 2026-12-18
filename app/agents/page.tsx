@@ -20,6 +20,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { supabase, supabaseConfigured } from '../../lib/supabase';
+import { AdSenseScript } from '../../components/AdSense';
 
 const inputStyle: React.CSSProperties = {
   display: 'block',
@@ -229,6 +230,7 @@ export default function AgentsPage() {
           </p>
         </form>
       )}
+      <AdSenseScript />
     </main>
   );
 }

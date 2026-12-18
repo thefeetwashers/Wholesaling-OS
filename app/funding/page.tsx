@@ -31,6 +31,7 @@
 
 import { useEffect, useState } from 'react';
 import { supabase, supabaseConfigured } from '../../lib/supabase';
+import { AdSenseScript } from '../../components/AdSense';
 import { FUNDING_TYPES, type FundingType } from '../../lib/funding';
 import RequestFundingModal from '../../components/RequestFundingModal';
 
@@ -213,6 +214,7 @@ export default function FundingPage() {
           with your own attorney before you sign anything.
         </p>
       </section>
+      <AdSenseScript />
     </div>
   );
 }

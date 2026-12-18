@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import PublicCalculator from './PublicCalculator';
 import VendorRegistrationModal from './VendorRegistrationModal';
+import { AdSenseScript, PublicAdSlot } from './AdSense';
 
 // Slice 60 — the public homepage below the hero: what the office
 // does, organized the way a wholesaler's business actually runs;
@@ -103,6 +104,11 @@ const ONLY_HERE: { tag: string; proof: string }[] = [
 export default function Landing({ onPickRole, userId, onOpenJvRoom }: { onPickRole: (role: string) => void; userId?: string | null; onOpenJvRoom?: () => void }) {
   return (
     <div>
+      {/* Slice 184 — AdSense loader, public landing only. Landing
+          renders solely in the signed-out branch of app/page.tsx,
+          and the component itself renders null until a real
+          publisher ID is configured (lib/adsense.ts). */}
+      <AdSenseScript />
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{
@@ -208,6 +214,11 @@ export default function Landing({ onPickRole, userId, onOpenJvRoom }: { onPickRo
         where a signed-in wholesaler sends bid requests to operator-verified vendors and reads their answers.
         Both open from the office sidebar once you are signed in.
       </p>
+
+      {/* Slice 184 — public ad placement 1 of 2 (after the service
+          index). No slot prop is passed anywhere yet — no slot ID
+          exists — so this renders nothing; see lib/adsense.ts. */}
+      <PublicAdSlot />
 
       {/* Slice 183 — creative finance gets its own public section:
           what it is, who it helps, the five structures with their
@@ -337,6 +348,11 @@ export default function Landing({ onPickRole, userId, onOpenJvRoom }: { onPickRo
           </div>
         ))}
       </div>
+
+      {/* Slice 184 — public ad placement 2 of 2 (end of the
+          landing, before the footer). Renders nothing until a
+          real slot ID is passed; see lib/adsense.ts. */}
+      <PublicAdSlot />
     </div>
   );
 }
