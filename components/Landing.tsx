@@ -57,6 +57,38 @@ const ROLES: { key: string; icon: string; title: string; body: string; cta: stri
   { key: 'lender', icon: '🏦', title: 'Capital & Lending Partner', body: 'Free. Publish your lending criteria, review opt-in commercial deal packets, and fund verified real estate investors and double closings.', cta: 'Register as a lender — free' },
 ];
 
+// Slice 183 — the public creative finance section's copy.
+// Every structure definition and risk below is shortened from
+// the desk's own strategy metadata (lib/creative-finance.ts,
+// Slice 179) with the risks kept in full; the seven path steps
+// carry the Creative Deal Path's own names (lib/creative-deal-
+// path.ts, Slice 181). No example dollars, no fee figures, no
+// return claims — the worked example stays inside the office.
+const CREATIVE_STRUCTURES: { name: string; def: string; risk: string }[] = [
+  { name: 'Subject-To ("Sub-To")', def: 'You take title to the property while the seller\u2019s existing mortgage stays in place, and you make the payments on it. The loan is not formally assumed — you take the property subject to the debt already there.', risk: 'The due-on-sale reality: transferring title without the lender\u2019s consent gives the lender the contractual right to call the whole loan due — and payments staying current does not remove that right. Both parties sign an acknowledgment that names it.' },
+  { name: 'Seller Financing', def: 'The seller acts as the bank, carrying a promissory note secured by a mortgage for the price minus your down payment. You pay the seller monthly, like a loan — because it is one.', risk: 'The balloon: seller-carry notes commonly come due in full after a short term, so the buyer must refinance or sell before it lands. If the money is not there at maturity, the deal unwinds at the worst moment.' },
+  { name: 'Hybrid Deal', def: 'A subject-to takeover of the existing first mortgage, plus a seller-financed second note that pays out the seller\u2019s remaining equity over time. The low existing rate is preserved, and the equity is not left on the table.', risk: 'Two payment streams to manage every month — and if you later refinance, the second lien sits behind the first, and a new lender will have opinions about that.' },
+  { name: 'Wraparound Mortgage', def: 'The seller writes a new, larger mortgage that wraps around the loan already on the property. The buyer pays the wrap; the seller keeps paying the underlying loan out of it.', risk: 'The most compliance-heavy structure here: a wrap runs through licensed third-party loan servicing, and a wrap buyer who will live in the home must be underwritten by a licensed Mortgage Loan Originator under the federal Dodd-Frank and SAFE Act rules.' },
+  { name: 'Lease Option / Novation', def: 'A lease option controls the property under a lease with the exclusive right to buy it later, at a price agreed today. Novation is its partner strategy — you work with the seller to renovate and sell retail, replacing the original contract with the retail buyer\u2019s. On the desk, novation is taught as education: its result depends on a retail sale that has not happened yet.', risk: 'Time cuts both ways: the market can drop before the option is exercised, and a retail buyer\u2019s financing can stall a novation past the dates everyone planned around.' },
+];
+
+const CREATIVE_PATH_PUBLIC: { title: string; line: string }[] = [
+  { title: 'Set up your foundation first', line: 'Your entity, a vetted investor-friendly closing agent, a licensed loan servicer, and the four-document packet — assembled before the first offer, not during it.' },
+  { title: 'Find sellers in the four creative lanes', line: 'Pre-foreclosure, tired landlords, low-equity recent buyers, and expired listings — each lane found its own way, with the honest limits stated on the path itself.' },
+  { title: 'Run discovery and match the structure', line: 'The seller\u2019s timeline, the property\u2019s condition, and the loan facts — balance, rate, payment, arrears — decide which structure fits. The situation picks the structure, not your preference.' },
+  { title: 'Underwrite before you offer', line: 'Combined payments, taxes, insurance, and Florida closing taxes, run on the desk before any offer is made. A creative deal that does not cash-flow is not a deal.' },
+  { title: 'Present two options, sign, and open title the same day', line: 'The seller sees a cash offer and a creative offer side by side, signs the one that fits — including the written assignment disclosure — and title opens the same day.' },
+  { title: 'Diligence, insurance, and choosing the exit', line: 'The mortgage statement verified against the lender\u2019s own records, the landlord policy bound correctly, and the exit chosen: assignment, double close, or hold and wrap.' },
+  { title: 'Close, record, and hand off to servicing', line: 'The settlement statement checked line by line, the deed recorded, and the loan handed to the servicer so payments start on schedule — and the seller gets a receipt for every one.' },
+];
+
+const CREATIVE_DIFFERENT: { title: string; body: string }[] = [
+  { title: 'The analyzer starts empty', body: 'Every field on the Creative Finance Desk opens blank and runs only on numbers you type. There is no prefilled example deal and no platform estimate dressed up as your deal; leave a number out and the desk shows nothing rather than a guess.' },
+  { title: 'Paper for your attorney, not from us', body: 'The contract material is checklists and blank templates written for work with your own real estate attorney. The platform does not draft your subject-to addendum, your promissory note, or your mortgage — those are an attorney\u2019s documents, and the desk says so on every page of them.' },
+  { title: 'State rules only where verified', body: 'The desk shows a state\u2019s creative-finance rules only after they have been verified against that state\u2019s law. Today that is Florida. Every other state is marked not yet verified instead of guessed — the desk would rather show you a gap than a wrong rule.' },
+  { title: 'The School teaches the whole deal', body: 'The free School carries the creative finance lessons — the strategies, how they match to properties, the Florida guardrails, and the exits — plus the map of the people a creative deal needs: closing agents, servicers, lenders, and the rest.' },
+];
+
 const ONLY_HERE: { tag: string; proof: string }[] = [
   { tag: '🔒 Your leads are sealed from every other wholesaler', proof: 'Row-level security blocks every other account. The platform owner can open your lists for support and oversight — and never shares, sells, or contacts them.' },
   { tag: '🙈 Sellers never see your fee', proof: 'Seller views show their price only. Your assignment fee exists in your office and at the closing table — nowhere else.' },
@@ -176,6 +208,69 @@ export default function Landing({ onPickRole, userId, onOpenJvRoom }: { onPickRo
         where a signed-in wholesaler sends bid requests to operator-verified vendors and reads their answers.
         Both open from the office sidebar once you are signed in.
       </p>
+
+      {/* Slice 183 — creative finance gets its own public section:
+          what it is, who it helps, the five structures with their
+          risks stated, the member Deal Path by name, and the
+          desk's honesty design. The working tools stay inside the
+          office; the section walks a visitor to the two real
+          doors (a wholesaler account, and the public School). */}
+      <h2 style={h2}>Creative finance — for the deals a bank loan cannot do</h2>
+      <p style={sub}>
+        Creative finance is buying — or wholesaling — a property on the seller&rsquo;s existing financing,
+        or on terms the seller carries, instead of a new bank loan. The seller&rsquo;s low-rate mortgage
+        stays in place, or the seller becomes the bank, and the deal is built around the payments instead
+        of a payoff.
+      </p>
+      <p style={{ ...sub, marginTop: -6 }}>
+        It is the answer for sellers a cash offer cannot help: the owner with almost no equity, the owner
+        holding a low interest rate no new loan could match today, and the free-and-clear owner who would
+        rather collect monthly payments than one lump sum.
+      </p>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 12 }}>
+        {CREATIVE_STRUCTURES.map((s) => (
+          <div key={s.name} style={panel}>
+            <div style={{ fontSize: 16, fontWeight: 700, color: '#fff' }}>{s.name}</div>
+            <p style={{ fontSize: 13.5, color: '#cbd5e1', margin: '8px 0 0', lineHeight: 1.6 }}>{s.def}</p>
+            <p style={{ fontSize: 13.5, color: '#fca5a5', margin: '8px 0 0', lineHeight: 1.6 }}><strong>The risk, stated plainly:</strong> {s.risk}</p>
+          </div>
+        ))}
+      </div>
+
+      <h2 style={h2}>How a creative deal runs here</h2>
+      <p style={sub}>Inside the office, a member works the Creative Deal Path — the same path, in the same order, on every creative deal:</p>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 12 }}>
+        {CREATIVE_PATH_PUBLIC.map((s, i) => (
+          <div key={s.title} style={panel}>
+            <div style={{ fontSize: 15, fontWeight: 700, color: '#fff' }}>Step {i + 1} — {s.title}</div>
+            <p style={{ fontSize: 13.5, color: '#cbd5e1', margin: '8px 0 0', lineHeight: 1.6 }}>{s.line}</p>
+          </div>
+        ))}
+      </div>
+
+      <h2 style={h2}>How this desk is built differently</h2>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 12 }}>
+        {CREATIVE_DIFFERENT.map((d) => (
+          <div key={d.title} style={panel}>
+            <div style={{ fontSize: 15, fontWeight: 700, color: '#6ee7b7' }}>{d.title}</div>
+            <p style={{ fontSize: 13.5, color: '#cbd5e1', margin: '8px 0 0', lineHeight: 1.6 }}>{d.body}</p>
+          </div>
+        ))}
+      </div>
+      <p style={{ ...sub, marginTop: 14 }}>
+        The working desk itself — the analyzer, the closing workflow, the contract kit, and the Deal Path —
+        opens with a wholesaler account, on the Acquisition Desk inside the office. The lessons are public:
+      </p>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginBottom: 6 }}>
+        <button type="button" onClick={() => onPickRole('wholesaler')}
+          style={{ background: '#059669', color: '#fff', border: 'none', borderRadius: 10, padding: '11px 16px', fontSize: 14.5, fontWeight: 700, cursor: 'pointer' }}>
+          Start my 90 days free
+        </button>
+        <a href="/school"
+          style={{ background: '#16213a', color: '#6ee7b7', border: '1px solid rgba(110,231,183,0.5)', borderRadius: 10, padding: '11px 16px', fontSize: 14.5, fontWeight: 700, textDecoration: 'none' }}>
+          Read the creative finance lessons in the School →
+        </a>
+      </div>
 
       <h2 style={h2}>How a deal flows through the office</h2>
       <p style={sub}>Find → Qualify → Contract → Market → Show → Close → Track. One deal record from the first knock to the funded wire — nothing re-typed, nothing lost between apps.</p>
