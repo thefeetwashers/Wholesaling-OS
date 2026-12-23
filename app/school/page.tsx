@@ -2,6 +2,8 @@ import type { Metadata } from 'next';
 import SchoolBootcamp from '../../components/SchoolBootcamp';
 import CreativeFinanceSchool from '../../components/CreativeFinanceSchool';
 import ThreePowersSchool from '../../components/ThreePowersSchool';
+import StrategyLibrarySchool from '../../components/StrategyLibrarySchool';
+import NoHeirProbateSchool from '../../components/NoHeirProbateSchool';
 import CreativePeopleSources from '../../components/CreativePeopleSources';
 import { AdSenseScript } from '../../components/AdSense';
 
@@ -58,6 +60,12 @@ export default function SchoolPage() {
       {/* Slice 185 — the capstone lesson under the Creative Finance
           module: one deal walked through the three powers. */}
       <ThreePowersSchool />
+      {/* Slice 187 — the Strategy Library (BRRRR, turnkey with
+          creative financing, commercial & multifamily) and the
+          no-known-heir probate lesson, both read-only education
+          in the same pattern as the capstone. */}
+      <StrategyLibrarySchool />
+      <NoHeirProbateSchool />
       <CreativePeopleSources />
       <AdSenseScript />
     </main>

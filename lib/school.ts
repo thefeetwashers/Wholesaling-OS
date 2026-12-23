@@ -692,6 +692,207 @@ export const THREE_POWERS_LESSONS: CreativeFinanceLesson[] = [
   },
 ];
 
+// ---------------------------------------------------------------------------
+// Slice 187 — the Strategy Library. Three hold-side strategy
+// modules in the Creative Finance module's exact shape
+// (CreativeFinanceLesson), rendered read-only below the
+// capstone on /school: BRRRR, turnkey rentals bought with
+// creative financing, and commercial & multifamily. Education
+// only — every module names where the money sits and where the
+// risk sits, and none of them promises a return, an income
+// figure, or a timeline. "Turnkey" and branded renames of
+// BRRRR are called what they are in the lessons themselves:
+// marketing words and brand names over the same mechanics.
+// ---------------------------------------------------------------------------
+
+export const STRATEGY_LIBRARY_FRAMING =
+  'Education only — not legal or financial advice. Every strategy in this library can lose money; each lesson names where. Run your own numbers, verify rents, condition, and title yourself, and verify any structure with your own real estate attorney before you sign anything.';
+
+export const STRATEGY_LIBRARY_LESSONS: CreativeFinanceLesson[] = [
+  {
+    slug: 'strategy-brrrr',
+    icon: '🔁',
+    title: 'Strategy Library — BRRRR: Buy, Rehab, Rent, Refinance, Repeat',
+    dek: 'The buy-and-hold recycling method, step by step: buy a distressed property, rehab it, rent it, refinance it on the new value, and repeat with the recovered capital — with the risk at each step named, not hidden.',
+    minutes: 8,
+    steps: [
+      {
+        h: 'What BRRRR is — and what it is not',
+        body: [
+          'BRRRR is a sequence, not a product: Buy a property below its after-repair value, Rehab it to rentable condition, Rent it to a tenant, Refinance it with a longer-term loan based on the improved value, and Repeat the cycle with whatever capital the refinance returns. Done carefully, one pool of money can seed several rentals over time. Done carelessly, it is a machine for owning several underperforming rentals with one pool of debt.',
+          'A naming note, because you will meet it in the wild: some companies rebrand this exact method under their own names — "Peacock Strategy" is one company\u2019s brand name for the borrower-side BRRRR. The name changes; the mechanics, the math, and the risks do not. A new name on an old method is marketing, not a different strategy, and it is never a reason to pay more to learn it.',
+        ],
+      },
+      {
+        h: 'Buy and Rehab — where the money actually sits',
+        body: [
+          'The whole method stands or falls at the purchase: you need to buy enough below the after-repair value that the rehab, the holding costs, and the refinance still leave the deal standing. The purchase money is usually cash, a hard-money loan, or a partner\u2019s capital — short-term money that costs more because it is fast and light on paperwork.',
+          'Rehab is where budgets go to be humbled. Contractors run over, hidden damage appears the day the walls open, and permits take the time they take. Every dollar of overrun comes straight out of the equity the refinance was supposed to return to you. The investors who survive this step carry a contingency in the budget from the first worksheet — and treat a rehab estimate with no contingency as a wish, not a number.',
+        ],
+      },
+      {
+        h: 'Rent and Refinance — the two steps that grade the deal',
+        body: [
+          'Renting is not a formality between rehab and refinance: the rent is what the refinance is underwritten against, and a property that will not rent at the number your worksheet assumed is a property whose refinance will not come out the way you planned. Verify the rent against real comparable rentals before you buy — never accept a seller\u2019s or a listing\u2019s rent figure on faith.',
+          'The refinance is the step with the most ways to disappoint. The appraisal can come in below the value you rehabbed toward, and the loan is sized off the appraisal, not off your spreadsheet. Lenders commonly require a seasoning period — a stretch of ownership, often months — before they will refinance on the new value at all, and rates can move between your purchase and your refinance, changing the payment the rent has to carry. If the refinance returns less than the short-term money you owe, the difference comes out of your pocket or the cycle stops at one property.',
+        ],
+      },
+      {
+        h: 'Repeat — and the honest limits of the method',
+        body: [
+          'Repeat means doing the same disciplined thing again with the recovered capital — not buying faster because the first one worked. Each cycle adds a tenant, a roof, a water heater, and a payment to your life, whether the spreadsheet mentions them or not. Vacancy, maintenance, and management are real costs on every cycle, and they arrive on their own schedule.',
+          'This platform promises no return on BRRRR and projects none. The analyzers in this office run arithmetic on numbers you type — your purchase price, your rehab budget, your rent — and show you the shape of the deal. Whether the shape survives contact with a contractor, an appraiser, and a tenant is the part no software can promise you.',
+          STRATEGY_LIBRARY_FRAMING,
+        ],
+      },
+    ],
+    links: [
+      { label: 'Run the hold math on the analyzers', href: '/acquire' },
+      { label: 'Day 3 — Running Real Deal Math', href: '/school' },
+    ],
+  },
+  {
+    slug: 'strategy-turnkey-creative',
+    icon: '🔑',
+    title: 'Strategy Library — Turnkey Rentals with Creative Financing',
+    dek: 'Buying an already-rented, already-managed property — and paying for it with seller financing or a hybrid structure instead of a bank loan. What "turnkey" really means, and what to verify before you believe it.',
+    minutes: 7,
+    steps: [
+      {
+        h: 'What "turnkey" really means',
+        body: [
+          'A turnkey rental is sold as finished: the property is already rehabbed, a tenant is already in place, and a property manager already runs it. You are buying an operating rental, not a project. That convenience is real — and it is priced in. A turnkey property almost always sells at or near retail, because the seller did the work you would otherwise do and is charging for it.',
+          'Treat the word itself as a marketing word, not a certification. No regulator stamps a property "turnkey." The word tells you how the seller wants the property to feel — effortless — and nothing about whether the rent is real, the rehab was done well, or the tenant pays. Those three things are the deal, and each one is yours to verify.',
+        ],
+      },
+      {
+        h: 'Paying for it creatively',
+        body: [
+          'Turnkey sellers — including the companies that build turnkey inventory — will sometimes carry the financing themselves, or take a hybrid: a subject-to or assumed first position with a seller-carried note for the rest. The Creative Finance module in this School teaches those structures in full; the turnkey version of the conversation is the same one: the seller becomes the bank, or keeps their loan in place, and you pay monthly against a note instead of qualifying for a new mortgage.',
+          'The creative structure does not fix a bad property or an inflated price — it only changes how you pay. A property bought above its value on seller terms is still bought above its value; the payments are just friendlier while you own the mistake. Run the structure on the Creative Finance Desk with your own typed numbers before you sign, exactly as you would on a property you found yourself.',
+        ],
+      },
+      {
+        h: 'Verify it yourself — rent, condition, management',
+        body: [
+          'Verify the rent: ask for the actual lease and the tenant\u2019s payment history, not a pro forma. A rent figure the tenant has never actually paid is a story, and the income the property is priced on should be the income it has proven. Verify the condition: get your own inspection, even on a fresh rehab — new paint over old plumbing is the oldest costume in this business. Verify the management: who manages it, what they charge, and what happens to your tenant and your note if the seller\u2019s management company is the first thing to fail.',
+          'And verify the exit before you need it: a turnkey property bought at retail, in a market you chose because the seller marketed there, may be slow to resell at your price. The investors who do well here treat turnkey as a way to buy time and management — and pay only what the verified rent justifies.',
+          STRATEGY_LIBRARY_FRAMING,
+        ],
+      },
+    ],
+    links: [
+      { label: 'Run the structures on the Creative Finance Desk', href: '/acquire#creative-finance' },
+      { label: 'Creative Finance — The Five Strategies', href: '/school' },
+    ],
+  },
+  {
+    slug: 'strategy-commercial-multifamily',
+    icon: '🏢',
+    title: 'Strategy Library — Commercial & Multifamily Acquisitions',
+    dek: 'How buying buildings with many doors — and commercial property generally — differs from the single-family deals the rest of this School is built around: the value math, the lending, and the timelines.',
+    minutes: 7,
+    steps: [
+      {
+        h: 'The value math changes: income, not comparisons',
+        body: [
+          'A single-family home is priced mostly by comparison — what similar homes nearby sold for. A multifamily or commercial property is priced mostly by income: the building\u2019s net operating income divided by the market\u2019s capitalization rate. That one change rearranges the whole craft: raising the rent roll or cutting a real expense raises the building\u2019s value directly, and a building with below-market rents can be worth more to a buyer who can operate it than its current income suggests.',
+          'It also means the documents are the deal. Rent rolls, leases, expense records, and service contracts are not paperwork around the purchase — they are the evidence the price is built on, and verifying them line by line is the diligence. A seller\u2019s summary of the income is a starting point for questions, never the answer.',
+        ],
+      },
+      {
+        h: 'The lending is a different animal',
+        body: [
+          'Commercial lending underwrites the property first and you second: the building\u2019s income, its debt-service coverage, and its condition carry the application, with your experience and reserves behind them. Loans are commonly shorter than a home loan, often with a balloon, and the lender\u2019s appraisal is an income appraisal — a different document from the comparison appraisal on a house, and one that can grade your deal very differently.',
+          'Seller financing and master lease options appear here too — the Creative Finance module covers both, and on multifamily a master lease that lets you operate and stabilize the building before you buy it is a structure with a long history. The same rule governs every version: the structure changes how you pay, never what the building is worth.',
+        ],
+      },
+      {
+        h: 'Timelines, teams, and the honest scale of it',
+        body: [
+          'Everything runs longer: diligence periods stretch, lender committees meet on their own calendar, and a closing that would take weeks on a house can take months on a building. Deals are also worked in teams — brokers who specialize in the asset class, commercial lenders, property managers who run buildings rather than houses, and an attorney who closes commercial paper. The People & Sources map in this School names the roles; on a commercial deal you will use more of them, earlier.',
+          'None of that makes commercial better — it makes it different, with larger numbers on both sides of the ledger. The wholesaling craft from the bootcamp still applies where assignments are used at all, and Florida\u2019s rule travels with you: you market your assignable contract interest, never a property you do not own. Start with the math in this lesson and the Creative Finance module, and let a commercial deal be a deliberate step, not a bigger guess.',
+          STRATEGY_LIBRARY_FRAMING,
+        ],
+      },
+    ],
+    links: [
+      { label: 'See the published buy boxes', href: '/buyers' },
+      { label: 'Apply for Funding', href: '/funding' },
+      { label: 'Creative Finance — Matching the Strategy to the Property', href: '/school' },
+    ],
+  },
+];
+
+// ---------------------------------------------------------------------------
+// Slice 187 — When There Is No Heir: one short probate lesson.
+// The School teaches probate as a lead lane (Day 2's records
+// playbook) but carried no lesson on who can legally sell an
+// estate property — and the no-will, no-known-heirs case is the
+// one where a wholesaler can sign a void contract and lose real
+// money. This lesson teaches the rule and the four lawful
+// routes. The same playbook rides inside the Probate Case File
+// (lib/probate-case-file.ts NO_HEIR_PLAYBOOK) in the drawer's
+// own pattern. Florida guidance only — education, not legal
+// advice; the lesson says so on its face.
+// ---------------------------------------------------------------------------
+
+export const NO_HEIR_FRAMING =
+  'Florida guidance only — education, not legal advice. Probate is court work: before you spend money on any estate property, have a Florida probate attorney read the actual case file. This platform names no attorney and recommends none.';
+
+export const NO_HEIR_LESSONS: CreativeFinanceLesson[] = [
+  {
+    slug: 'probate-no-known-heir',
+    icon: '⚖️',
+    title: 'Probate — When There Is No Will and No Known Heir',
+    dek: 'The owner died with no will, no trust, and no known relatives. Nobody you can find holds title — so who can you lawfully buy from? The rule, the four routes that work, and the two traps that cost wholesalers money.',
+    minutes: 6,
+    steps: [
+      {
+        h: 'The rule: no title, no contract',
+        body: [
+          'When a property owner dies, the property belongs to their estate until a court says otherwise. If there is no will, no trust, and no known relative, then no private person — not a neighbor, not a friend, not a caretaker who has been watching the house — holds legal title or any authority to sell it. A purchase contract signed by someone without court-granted authority is legally void: it binds nothing, transfers nothing, and gets you nothing at closing.',
+          'Two traps sit right next to this rule. Never pay anyone for a quitclaim deed on a deceased person\u2019s property when they have no probate authority behind them — the deed transfers zero ownership and no title company will insure it, so the money is simply gone. And never move into or occupy the vacant house on any theory of possession: entering a deceased person\u2019s property without legal right is criminal trespass under Florida Statute § 810.08.',
+        ],
+      },
+      {
+        h: 'Route one — probate is already open: buy from the court\u2019s appointee',
+        body: [
+          'Start at the Clerk of Court in the county where the property sits and search for a probate case on the owner\u2019s name. When no family steps forward, the court can appoint an independent Curator or a Personal Representative — often a local probate attorney — to manage the estate, search for distant relatives, and sell the property to pay the estate\u2019s debts, with anything left going to the state (escheatment) if no heir is ever found.',
+          'Your offer goes to that appointed representative, never to anyone else. And know the closing shape before you offer: in an intestate case where no will grants a power of sale, the probate judge must approve the sale before it can close. Build that approval into your timeline and into your contract — the platform\u2019s standing probate rule is that contracts on estate property are contingent on court approval and the Letters, and this route is exactly why.',
+        ],
+      },
+      {
+        h: 'Route two — the auctions: tax deed, foreclosure, and Lands Available',
+        body: [
+          'If nobody opens probate and nobody is paying the property\u2019s bills, the property travels toward a public auction on its own. Unpaid property taxes become tax certificates; after two years, the certificate holder can apply for a tax deed sale through the Clerk of Court, and anyone can bid. A mortgage or an HOA lien can reach a foreclosure auction the same way, on its own timeline.',
+          'And if a tax deed sale draws no bids at all, the property lands on the county\u2019s Lands Available list, where it can be bought directly from the county by paying the back taxes and fees. These are patience routes, not shortcuts: you are waiting for a process the county runs, and the Distressed Finder\u2019s lanes and the county desks in this office point at the official calendars where those sales are posted.',
+        ],
+      },
+      {
+        h: 'Route three — open probate yourself, as a creditor',
+        body: [
+          'Florida Statute § 733.202 lets an "interested person" petition the court to open probate when no family member steps forward — and a creditor of the deceased is an interested person. Read the limit carefully, because it is the whole route: simply wanting to buy the house does not make you an interested person. You need a legitimate debt or claim against the estate — your own, or an assignable claim or lien you genuinely hold.',
+          'With a real claim, a Florida probate attorney can petition for an administrator to be appointed to settle the estate and liquidate the property, and your offer goes to that administrator like any other buyer\u2019s. Without a real claim, this route does not exist — do not manufacture one, and do not let anyone sell you one.',
+        ],
+      },
+      {
+        h: 'Route four — find the heir everyone missed',
+        body: [
+          '"No known relatives" often means no relatives anyone has looked for. A genealogical search regularly turns up distant cousins, nieces, or nephews in another state who do not know the property exists. Florida\u2019s intestacy law reaches far before the state takes anything: descendants of the owner\u2019s grandparents — the aunts, uncles, and cousins line — still inherit ahead of escheat.',
+          'If you locate a legal heir, you can contract with them — contingent on opening probate to clear the title, because the heir\u2019s authority to sell is only established through the case. Work it the way this platform works every probate lead: skip-trace the living only — the Personal Representative, the petitioner, the heirs you locate — and never the decedent, and let the title company and the probate attorney confirm who can sign before any contract is treated as real.',
+          NO_HEIR_FRAMING,
+        ],
+      },
+    ],
+    links: [
+      { label: 'Work the probate lane in the Distressed Finder', href: '/distressed-finder' },
+      { label: 'Find a title company in the directory', href: '/title-companies' },
+      { label: 'Day 2 — Official County Records Playbook', href: '/school' },
+    ],
+  },
+];
+
 export interface SchoolProgress {
   id?: string;
   user_id?: string;

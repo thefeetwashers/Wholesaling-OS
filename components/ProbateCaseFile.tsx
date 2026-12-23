@@ -79,6 +79,8 @@ import {
   probateNextStep,
   smsHref,
   mailtoHref,
+  NO_HEIR_PLAYBOOK,
+  NO_HEIR_PLAYBOOK_FRAMING,
 } from '../lib/probate-case-file';
 
 interface Props {
@@ -377,6 +379,29 @@ export default function ProbateCaseFile(props: Props) {
           Skip-trace the living people you find there, never the decedent, and let a title company or
           attorney confirm who can sign before any contract.
         </p>
+
+        {/* Slice 187 — the No-Known-Heir Playbook: static
+            guidance (lib/probate-case-file.ts NO_HEIR_PLAYBOOK)
+            for the case where there is no will, no trust, and
+            no known relative — nobody private holds title, so
+            the only lawful roads run through the court, the
+            county auctions, a creditor's petition, or an heir
+            nobody had looked for. Guidance only, framed as
+            education-not-legal-advice on its face, like the
+            Execution Kit's attorney framing. It renders the
+            same for every case and writes nothing. */}
+        <h4 style={sectionTitle}>When there is no heir — the playbook</h4>
+        <div style={{ border: '1px solid #e2e8f0', borderRadius: 8, padding: 12, background: '#fffbeb' }}>
+          <p style={{ fontSize: 12.5, color: '#991b1b', margin: '0 0 10px', fontWeight: 600 }}>{NO_HEIR_PLAYBOOK_FRAMING}</p>
+          {NO_HEIR_PLAYBOOK.map((s) => (
+            <div key={s.h} style={{ marginBottom: 10 }}>
+              <div style={{ fontWeight: 700, fontSize: 13.5, marginBottom: 4 }}>{s.h}</div>
+              {s.body.map((p, j) => (
+                <p key={j} style={{ fontSize: 13, color: '#334155', lineHeight: 1.55, margin: '0 0 6px' }}>{p}</p>
+              ))}
+            </div>
+          ))}
+        </div>
 
         {/* LETTERS */}
         <h4 style={sectionTitle}>Introduction letter</h4>

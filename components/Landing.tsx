@@ -49,6 +49,29 @@ export const FAQS: { q: string; a: string }[] = [
   { q: 'Is my data sold or shared?', a: 'Never. Your leads, buyers, and deals are yours, exportable by you at any time (CSV), and never sold, shared, or used to train anything.' },
 ];
 
+// Slice 187 — the honest FAQ. The founder pasted a competitor's
+// FAQ (Tranchi's); its questions are the ones every beginner
+// actually asks, and its answers were the kind of copy this
+// platform does not run — an appraisal-accuracy percentage, an
+// earnings story about a teenager, market-size statistics with
+// no source held here, and press claims about themselves. None
+// of that is repeated. These five are OUR answers to the same
+// real questions, written from the platform's own behavior and
+// provable from it: no competitor named or priced, no earnings
+// story, no statistic without a source we hold. The block
+// renders directly under the Slice 185 Three Powers section;
+// the fuller FAQ below ("Questions, answered straight") still
+// stands, and the cost answer here is written around what this
+// block's neighbors do not say — the free roles and the
+// bring-your-own-keys model — rather than repeating it.
+const HONEST_FAQS: { q: string; a: string }[] = [
+  { q: 'Do I need money or experience to start?', a: 'Experience, no — the free School and the First Deal Path teach the steps in order. Money: wholesaling means you hold a property under contract and assign that contract to a buyer — you never buy the property, so there is no purchase price to fund. But it is not free, whatever anyone else\u2019s ads promise: earnest money on a contract, title work at closing, and the cost of reaching sellers are real costs that vary by deal. The contract kit in this office keeps those costs as honest blanks for you to fill in per deal — it never prefills them, and it never pretends they are zero.' },
+  { q: 'Where does the deal data come from — is it accurate?', a: 'From two places, and the difference matters. The numbers on a deal are yours: every analyzer here starts empty and computes only from numbers you type, so its math is exactly as accurate as what you entered — check it the way you would check your own spreadsheet. The leads point at the official record: each distress lane names the county clerk, court, or city source it came from, so you verify a lead at the record itself. We do not sell appraisals, value estimates, or seller scores dressed up as fact — if a number cannot be traced to a record or to your own typing, it is not shown.' },
+  { q: 'Will I compete with other members for the same sellers?', a: 'Not inside this platform. Your leads are your own workspace — sealed from every other wholesaler by row-level security — and nobody else works your list here, sees it, or is sold it. The deals on the public board are there because the wholesaler holding them chose to publish them; publishing is the publisher\u2019s decision, never the platform\u2019s. What you build in your office stays your office.' },
+  { q: 'Is there coaching or a strategy call?', a: 'No — and that is a design decision, not a missing feature. There are no coaches on staff, no strategy calls, and no one whose job is to upsell you on a call. The teaching lives where you can re-read it free: the School, the First Deal Path, and the desks themselves, which explain each step where the step happens. The price of the platform is printed on this page; nobody needs a call to find it out.' },
+  { q: 'What does it cost?', a: 'One subscription: 90 days free, then $150/month for wholesalers — and that is the whole price list. Buyers, sellers, title companies, referrers, and lenders are free. Outside services run on a bring-your-own-keys model: you connect your own accounts for texting, email, skip tracing, and listings data, so there are no per-record platform credits and no markup meter running while you work. If a feature ever costs extra, it will say so here first.' },
+];
+
 const ROLES: { key: string; icon: string; title: string; body: string; cta: string }[] = [
   { key: 'wholesaler', icon: '🏘️', title: 'Wholesaler', body: 'The full office: leads, call desk, analyzers, contracts, buyers, title, money. 90 days free, then $150/mo.', cta: 'Start my 90 days free' },
   { key: 'buyer', icon: '💵', title: 'Cash Buyer', body: 'Free forever. Publish your buy box, see deals that match it, build a closing record that speaks for itself.', cta: 'Register as a buyer — free' },
@@ -304,6 +327,29 @@ export default function Landing({ onPickRole, userId, onOpenJvRoom }: { onPickRo
           record from the first knock to the closing, so nothing is re-typed and nothing has to be
           figured out twice.
         </p>
+      </div>
+
+      {/* Slice 187 — the honest FAQ, directly under the Three
+          Powers section: the five questions a beginner asks
+          every platform in this business, answered from this
+          platform's own behavior. The fuller FAQ further down
+          the page still stands; this block answers the money,
+          data, competition, and coaching questions the way the
+          platform actually behaves — no earnings stories, no
+          borrowed statistics, no unnamed "other platforms"
+          priced or shamed. Copy lives in HONEST_FAQS above. */}
+      <h2 style={h2}>Five questions, answered honestly</h2>
+      <p style={sub}>
+        These are the questions every beginner asks — including the ones sales pages answer with a
+        story. Here they are answered from how this office actually behaves:
+      </p>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 12 }}>
+        {HONEST_FAQS.map((f) => (
+          <div key={f.q} style={panel}>
+            <div style={{ fontSize: 14.5, fontWeight: 700, color: '#fff' }}>{f.q}</div>
+            <p style={{ fontSize: 13.5, color: '#cbd5e1', margin: '8px 0 0', lineHeight: 1.6 }}>{f.a}</p>
+          </div>
+        ))}
       </div>
 
       {/* Slice 183 — creative finance gets its own public section:
