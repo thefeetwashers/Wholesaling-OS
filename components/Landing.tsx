@@ -220,6 +220,92 @@ export default function Landing({ onPickRole, userId, onOpenJvRoom }: { onPickRo
           exists — so this renders nothing; see lib/adsense.ts. */}
       <PublicAdSlot />
 
+      {/* Slice 185 — the three powers named as one system. The
+          Copilot, the off-market lanes, and the creative desk
+          already exist as separate services (the index above
+          lists each on its own); this section names them the way
+          a deal actually uses them — together, in one order, on
+          one record. Every claim below traces to a live surface:
+          the Copilot's BYOK design and context (Slice 137), the
+          Distressed Finder lanes and the /deals board (Slices
+          135/162), buyer matching and the JV room, and the
+          creative desk's structures and Florida-only rules
+          (Slices 179–180). No numbers, no counts, no results —
+          the only pricing words are the landing's own pre-existing
+          CTA label on the join buttons. */}
+      <h2 style={h2}>The Power of AI, Off-Market Deals, and Creative Financing</h2>
+      <p style={sub}>
+        Three capabilities, one system. Most wholesalers rent them as three separate subscriptions from
+        three separate companies. Here they are one office, working the same deal in the same order —
+        each power hands the deal to the next.
+      </p>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 12 }}>
+        <div style={panel}>
+          <div style={{ fontSize: 16, fontWeight: 700, color: '#fff' }}>🤖 The Power of AI</div>
+          <p style={{ fontSize: 13.5, color: '#cbd5e1', margin: '8px 0 10px', lineHeight: 1.6 }}>
+            The AI Deal Copilot is a member tool inside the office. Open it from a lead or a deal and it
+            answers your questions with that property&rsquo;s context in front of it — the city, the county,
+            and the flood zone — so the thinking starts from the property, not from a blank chat box. It
+            runs on your own AI key: you bring the key, save it in your provider settings, and it is never
+            shared with the platform or any other member. With no key saved, the Copilot says so plainly
+            instead of pretending to work.
+          </p>
+          <button type="button" onClick={() => onPickRole('wholesaler')}
+            style={{ background: '#059669', color: '#fff', border: 'none', borderRadius: 10, padding: '11px 16px', fontSize: 14.5, fontWeight: 700, cursor: 'pointer' }}>
+            Start my 90 days free
+          </button>
+        </div>
+        <div style={panel}>
+          <div style={{ fontSize: 16, fontWeight: 700, color: '#fff' }}>🔎 Off-Market Deals</div>
+          <p style={{ fontSize: 13.5, color: '#cbd5e1', margin: '8px 0 10px', lineHeight: 1.6 }}>
+            The deals the public never sees are found in the distress lanes — foreclosure, probate,
+            eviction, and code violations — each lane pointing at the official source it came from. Work
+            them in the Distressed Finder, publish the ones you hold under contract to the public deals
+            board, match them against buyers&rsquo; published buy boxes, and split them with a partner in
+            the JV deal room.
+          </p>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
+            <a href="/deals"
+              style={{ background: '#059669', color: '#fff', borderRadius: 10, padding: '11px 16px', fontSize: 14.5, fontWeight: 700, textDecoration: 'none' }}>
+              Browse the public deals board →
+            </a>
+            <a href="/join"
+              style={{ background: '#16213a', color: '#6ee7b7', border: '1px solid rgba(110,231,183,0.5)', borderRadius: 10, padding: '11px 16px', fontSize: 14.5, fontWeight: 700, textDecoration: 'none' }}>
+              Join free — every role →
+            </a>
+          </div>
+        </div>
+        <div style={panel}>
+          <div style={{ fontSize: 16, fontWeight: 700, color: '#fff' }}>🧮 Creative Financing</div>
+          <p style={{ fontSize: 13.5, color: '#cbd5e1', margin: '8px 0 10px', lineHeight: 1.6 }}>
+            When a bank loan cannot do the deal, structure it: Subject-To, Seller-Carry, Hybrid, Wrap, and
+            Lease-Option — with Novation taught as education, because its result depends on a retail sale
+            that has not happened yet. The analyzer that runs these structures lives behind the member
+            door and starts empty, on your own typed numbers, and the state rules it shows are
+            Florida&rsquo;s only — verified against the law, never guessed.
+          </p>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
+            <button type="button" onClick={() => onPickRole('wholesaler')}
+              style={{ background: '#059669', color: '#fff', border: 'none', borderRadius: 10, padding: '11px 16px', fontSize: 14.5, fontWeight: 700, cursor: 'pointer' }}>
+              Start my 90 days free
+            </button>
+            <a href="/school"
+              style={{ background: '#16213a', color: '#6ee7b7', border: '1px solid rgba(110,231,183,0.5)', borderRadius: 10, padding: '11px 16px', fontSize: 14.5, fontWeight: 700, textDecoration: 'none' }}>
+              Read the free lessons in the School →
+            </a>
+          </div>
+        </div>
+      </div>
+      <div style={{ ...panel, marginTop: 12 }}>
+        <div style={{ fontSize: 15, fontWeight: 700, color: '#6ee7b7' }}>One deal, all three powers</div>
+        <p style={{ fontSize: 13.5, color: '#cbd5e1', margin: '8px 0 0', lineHeight: 1.6 }}>
+          Find it off-market → structure it creative → let the Copilot check your thinking → match a
+          buyer → close at a title company. That is the order this office is built around — one deal
+          record from the first knock to the closing, so nothing is re-typed and nothing has to be
+          figured out twice.
+        </p>
+      </div>
+
       {/* Slice 183 — creative finance gets its own public section:
           what it is, who it helps, the five structures with their
           risks stated, the member Deal Path by name, and the

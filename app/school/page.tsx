@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import SchoolBootcamp from '../../components/SchoolBootcamp';
 import CreativeFinanceSchool from '../../components/CreativeFinanceSchool';
+import ThreePowersSchool from '../../components/ThreePowersSchool';
 import CreativePeopleSources from '../../components/CreativePeopleSources';
 import { AdSenseScript } from '../../components/AdSense';
 
@@ -54,6 +55,9 @@ export default function SchoolPage() {
       </p>
       <SchoolBootcamp />
       <CreativeFinanceSchool />
+      {/* Slice 185 — the capstone lesson under the Creative Finance
+          module: one deal walked through the three powers. */}
+      <ThreePowersSchool />
       <CreativePeopleSources />
       <AdSenseScript />
     </main>

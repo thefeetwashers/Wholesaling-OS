@@ -20,6 +20,7 @@ import CommandCenter from '../components/CommandCenter';
 import DealFlow from '../components/DealFlow';
 import FirstDealPath from '../components/FirstDealPath';
 import CreativeDealPath from '../components/CreativeDealPath';
+import ThreePowersPanel from '../components/ThreePowersPanel';
 import DeskSetupChecklist from '../components/DeskSetupChecklist';
 import Sprint from '../components/Sprint';
 import DealRadar from '../components/DealRadar';
@@ -457,7 +458,7 @@ export default function Home() {
 
   return (
     <div>
-      <p className="ws-buildtag">WholesalingOS — Production Build, Slice 184</p>
+      <p className="ws-buildtag">WholesalingOS — Production Build, Slice 185</p>
       {/* Slice 132, Part 5 — landing nav. Join goes to /join; Sign in
           goes to #signin, exactly the way the app already reaches
           sign-in (the AuthPanel lives in the #signin block below,
@@ -576,6 +577,13 @@ export default function Home() {
                     portal's records, so numbered guidance is the
                     honest form. Every action points at a real desk. */}
                 {role === 'wholesaler' && userId && <CreativeDealPath onNavigate={setView} />}
+                {/* Slice 185 — the Three Powers panel, directly under
+                    the Creative Deal Path: three labeled doors to the
+                    existing Copilot (opened through its own
+                    openCopilot mechanism — the widget is not moved),
+                    the Distressed Finder route, and the Creative
+                    Finance Desk anchor. Entry points only. */}
+                {role === 'wholesaler' && userId && <ThreePowersPanel />}
                 {/* Slice 166 — the newcomer desk-setup checklist,
                     directly under the First Deal Path: five setup
                     steps computed from the wholesaler's own real

@@ -605,6 +605,93 @@ export const CREATIVE_FINANCE_QUIZ: QuizQuestion[] = [
 
 export const CREATIVE_FINANCE_QUIZ_PASS_MARK = 4;
 
+// ---------------------------------------------------------------------------
+// Slice 185 — One Deal, Three Powers. A single capstone lesson in
+// the Creative Finance module's exact shape (CreativeFinanceLesson),
+// rendered by its own read-only component below the Creative
+// Finance module on /school. It walks ONE deal end to end through
+// the three powers the landing now names as one system — find it
+// off-market, structure it creative, check the thinking with the
+// AI Copilot, match a buyer or a fund, close at a title company
+// with the Execution Kit.
+//
+// GUIDANCE ONLY, stated on its face: this lesson carries NO
+// checkmarks, NO progress writes, and NO badge — the same rule as
+// the Creative Deal Path (Slice 181). Most of a deal's steps
+// happen across desks and off the platform, so there is nothing
+// truthful to compute a check from, and the lesson says so
+// instead of faking progress. The Copilot's limits are stated in
+// full: it runs on the member's OWN AI key (BYOK — Gemini or
+// Groq, saved in My Providers, never shared), it works from the
+// context it is opened with (the property's city, county and
+// flood zone — never a street address or a phone number), and it
+// is a thinking aid, not legal or financial advice.
+// ---------------------------------------------------------------------------
+
+export const THREE_POWERS_FRAMING =
+  'Guidance only — this walk carries no checkmarks and tracks no progress, because the platform cannot watch every step of a deal happen; it will not pretend to. The AI Copilot is a thinking aid, not legal or financial advice. Verify any structure with your own real estate attorney before you sign anything.';
+
+export const THREE_POWERS_LESSONS: CreativeFinanceLesson[] = [
+  {
+    slug: 'three-powers-one-deal',
+    icon: '⚡',
+    title: 'One Deal, Three Powers',
+    dek: 'One deal, worked end to end the way this office is built to work it: found off-market, structured creative, checked by the AI Copilot, matched to a buyer, and closed at a title company.',
+    minutes: 9,
+    steps: [
+      {
+        h: 'The three powers, in the order a deal uses them',
+        body: [
+          'WholesalingOS is built around three powers that most wholesalers rent separately: off-market deal finding, creative financing, and an AI Copilot that checks your thinking. None of them is the system on its own — the system is the handoffs between them, on one deal record, so nothing is re-typed and no step is figured out twice.',
+          'This lesson walks one deal through all three, in order. It is a guided walk, not a checklist: the steps below carry no checkmarks, because much of a deal happens across desks and off this platform, and the platform will not pretend it watched steps it cannot see. The Creative Deal Path on your dashboard follows the same rule, for the same reason.',
+        ],
+      },
+      {
+        h: 'Power one — find it off-market',
+        body: [
+          'Deals the public never sees sit in the distress lanes: foreclosure and lis pendens filings, probate estates, eviction filings, and code violations. Each lane in the Distressed Finder points at the official source it came from — the clerk, the court, the city — because a lead you cannot trace to a real record is a lead you cannot trust.',
+          'Work the lane, not the whole internet. Open a record, confirm the distress is real and current, and bring the lead into your pipeline with the source attached. If the owner says stop, the lead goes to Do Not Contact and stays there — one respectful contact is the rule, and it is the whole rule.',
+        ],
+      },
+      {
+        h: 'Power two — run the numbers, then structure it creative',
+        body: [
+          'Before any offer, run the deal on the Creative Finance Desk. The analyzer starts empty — every field opens blank and runs only on numbers you type — because a prefilled example deal would quietly become your deal\u2019s numbers, and they are not.',
+          'Then let the seller\u2019s situation pick the structure: a low-rate loan with little equity points to Subject-To; a free-and-clear owner who wants monthly income points to Seller-Carry; equity on top of a low-rate loan points to the Hybrid; a Wrap carries the heaviest compliance load; a Lease Option buys time at a price agreed today. Novation is taught as education only — its result depends on a retail sale that has not happened yet. The desk shows state rules only where they have been verified against the law — Florida today — and marks every other state not yet verified instead of guessing.',
+        ],
+      },
+      {
+        h: 'Power three — let the AI Copilot check your thinking',
+        body: [
+          'With the numbers run and a structure chosen, open the AI Deal Copilot from the deal and ask it to pressure-test your thinking: what breaks first if the payment steps up, what the balloon demands and when, what a buyer will object to. A second read catches what a first read, in love with its own deal, walks past.',
+          'Its limits, stated plainly. The Copilot runs on your own AI key — you bring a Gemini or Groq key, save it in My Providers, and it is never shared with the platform or any other member; with no key saved, the Copilot says it is not connected instead of pretending to answer. It works from the context it is opened with — the property\u2019s city, county, and flood zone, never a street address or a phone number — so it can reason about the market and the structure, not about private facts it was never given. And it is a thinking aid: not legal advice, not financial advice, and never a substitute for your own attorney\u2019s read of the actual documents.',
+        ],
+      },
+      {
+        h: 'Match a buyer — or send it to a fund',
+        body: [
+          'A structured deal still needs its end buyer. Buyers on the platform publish buy boxes — markets, property types, price ranges — and deals are matched against those criteria; a partner can split the deal with you through the JV deal room, each from their own office. A deal that fits a fund\u2019s criteria can be sent to that one fund, which answers inside the portal — interested, or a pass — so the answer lives on the deal record instead of in a lost email thread.',
+          'Sellers see their price only. Your assignment fee is never shown to them — it exists in your office and at the closing table, nowhere else.',
+        ],
+      },
+      {
+        h: 'Close it — a title company, and the Execution Kit',
+        body: [
+          'Creative deals close at a title company or closing attorney that works with investors — find one in the Title Company Directory, and open title the day the contract signs, not the week of closing. Liens, judgments, and ownership surprises surface at the title search; early title turns a killed deal into a cheap lesson.',
+          'The papers come from the Under Contract Kit: the clause template packet, the Due-on-Sale Acknowledgment, the assignment disclosure, and the disbursement instruction sheet. Every template is blanks only, headed for your own attorney to adapt and approve — the platform does not draft your note, your mortgage, or your addendum, and it never produces a filled, ready-to-sign instrument. After closing, record the fee on the Payouts & W-9 desk: the platform records payments, it never moves money.',
+          THREE_POWERS_FRAMING,
+        ],
+      },
+    ],
+    links: [
+      { label: 'Work the distress lanes in the Distressed Finder', href: '/distressed-finder' },
+      { label: 'Run the numbers on the Creative Finance Desk', href: '/acquire#creative-finance' },
+      { label: 'See the published buy boxes', href: '/buyers' },
+      { label: 'Find a title company in the directory', href: '/title-companies' },
+    ],
+  },
+];
+
 export interface SchoolProgress {
   id?: string;
   user_id?: string;
