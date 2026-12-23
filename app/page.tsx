@@ -89,6 +89,7 @@ import { fetchMyPublishedDealById } from '../lib/published-deals';
 import { CONTRACT_PREFILL_HANDOFF_KEY, fetchMyDealOfferCounts } from '../lib/deal-offers';
 import OffersInbox from '../components/OffersInbox';
 import FollowUpsDue from '../components/FollowUpsDue';
+import ForYouFeed from '../components/ForYouFeed';
 import { getProfileAccess, hasAccess, type ProfileAccess } from '../lib/access';
 import { loadMyProfile } from '../lib/portals';
 
@@ -458,7 +459,7 @@ export default function Home() {
 
   return (
     <div>
-      <p className="ws-buildtag">WholesalingOS — Production Build, Slice 185</p>
+      <p className="ws-buildtag">WholesalingOS — Production Build, Slice 186</p>
       {/* Slice 132, Part 5 — landing nav. Join goes to /join; Sign in
           goes to #signin, exactly the way the app already reaches
           sign-in (the AuthPanel lives in the #signin block below,
@@ -584,6 +585,26 @@ export default function Home() {
                     the Distressed Finder route, and the Creative
                     Finance Desk anchor. Entry points only. */}
                 {role === 'wholesaler' && userId && <ThreePowersPanel />}
+                {/* Slice 186 — the For You feed door, directly under
+                    the Three Powers panel: a link card in the Slice
+                    163 pattern pointing at the feed's own view. The
+                    feed itself lives behind this door (sidebar: For
+                    You) so the dashboard home stays a dashboard —
+                    the card carries the feed's honesty line so the
+                    promise is made where the door is. */}
+                {role === 'wholesaler' && userId && (
+                  <section style={{ background: '#1e293b', padding: 16, borderRadius: 12, marginTop: 16 }}>
+                    <h2 style={{ margin: '0 0 4px', fontSize: 17 }}>✨ For You — your feed</h2>
+                    <p style={{ fontSize: 13.5, color: '#cbd5e1', margin: '0 0 10px' }}>
+                      Deals matching your buy box, recent activity on your leads, the follow-ups you owe
+                      today, and fund answers on deals you sent — one feed, built only from your own
+                      records and the public deal board. It changes when your data changes.
+                    </p>
+                    <button type="button" onClick={() => setView('foryou')} style={{ background: 'rgba(148,163,184,0.12)', color: '#fff', border: '1px solid rgba(148,163,184,0.35)', borderRadius: 999, padding: '8px 14px', fontSize: 13.5, fontWeight: 700, cursor: 'pointer' }}>
+                      Open my For You feed
+                    </button>
+                  </section>
+                )}
                 {/* Slice 166 — the newcomer desk-setup checklist,
                     directly under the First Deal Path: five setup
                     steps computed from the wholesaler's own real
@@ -735,6 +756,9 @@ export default function Home() {
             )}
             {view === 'followups' && userId && (
               <div id="followups"><FollowUpsDue userId={userId} /></div>
+            )}
+            {view === 'foryou' && userId && (
+              <div id="foryou"><ForYouFeed userId={userId} onNavigate={setView} /></div>
             )}
             {view === 'buyers' && (
               <div id="buyers"><Buyers userId={userId} userEmail={userEmail} /></div>

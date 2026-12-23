@@ -23,6 +23,10 @@ export interface ShellView {
 
 export const SHELL_VIEWS: ShellView[] = [
   { key: 'dashboard', label: 'Dashboard', icon: '🏠', group: 'Command' },
+  // Slice 186 — the For You feed: the wholesaler's own
+  // matches, lead activity, due follow-ups, and fund answers
+  // in one personal feed, read live from their own records.
+  { key: 'foryou', label: 'For You', icon: '✨', group: 'Command' },
   { key: 'today', label: 'Today', icon: '📅', group: 'Command' },
   { key: 'assistant', label: 'AI Assistant', icon: '🤖', group: 'Command' },
   { key: 'leads', label: 'Leads', icon: '🏘️', group: 'Pipeline' },
