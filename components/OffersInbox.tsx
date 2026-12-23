@@ -12,6 +12,7 @@ import {
   type OfferDealLabel,
   type BuyerPublicName,
 } from '../lib/deal-offers';
+import { openCopilot } from '../lib/ai-copilot';
 
 // Slice 172 — the Offers Inbox: every offer on the signed-in
 // wholesaler's own published deals, in ONE list (the Slice 168
@@ -45,6 +46,45 @@ const STATUS_WORDS: Record<string, string> = {
   declined: 'Declined',
   withdrawn: 'Withdrawn by the buyer',
 };
+
+// Slice 188 — Copilot help drafting a counter. The context is
+// built ONLY from fields the Copilot practice already carries
+// (the deal page's analyzeDeal is the model): the deal's public
+// place fields (city, state, ZIP, county, property type), the
+// owner's own asking price, and the negotiation numbers the
+// owner is party to — the buyer's offer, earnest money, closing
+// date, and the counter price the owner has typed into the open
+// counter form. NEVER the buyer's name or company (a name is
+// never Copilot context), NEVER the counter note (free text),
+// NEVER a street address or phone number — a published deal
+// holds none, and openCopilot redacts phone patterns again at
+// the choke point. Flood zone is not included: this surface
+// never loads it (the deal page computes it at the ZIP centroid
+// for its own view); no new channel was built to fetch it.
+const COPILOT_COUNTER_QUESTION =
+  'Help me draft a counter-offer I can send this buyer — give me the exact wording and the reasoning, using only the numbers in my context. I will decide and send it myself; nothing is sent by the platform.';
+
+function counterContext(o: DealOffer, deal: OfferDealLabel | undefined, typedCounter: string): string {
+  const parts: string[] = ['Offer negotiation on my published deal'];
+  const place = [deal?.city, deal?.state].filter(Boolean).join(', ');
+  if (place) parts.push(deal?.zip ? `${place} ${deal.zip}` : place);
+  if (deal?.county) parts.push(`${deal.county} County`);
+  if (deal?.property_type) parts.push(deal.property_type);
+  if (deal?.asking_price != null) parts.push(`my asking price ${money(deal.asking_price)}`);
+  parts.push(`a buyer offered ${money(o.offer_price)}`);
+  if (o.emd_amount != null) parts.push(`earnest money ${money(o.emd_amount)}`);
+  if (o.closing_date) parts.push(`close by ${o.closing_date}`);
+  const c = typedCounter.trim();
+  if (c !== '') {
+    const v = Number(c.replace(/[^0-9.]/g, ''));
+    if (Number.isFinite(v) && v > 0) parts.push(`my counter so far ${money(v)}`);
+  }
+  parts.push('waiting on my decision');
+  return parts.join(' — ');
+}
+
+const COPILOT_DOOR_NOTE =
+  'The Copilot drafts — you decide and you send; nothing is sent by the platform. It sees only the city, county, property type, and the offer numbers on this row — never names, street addresses, or phone numbers.';
 
 export default function OffersInbox({ userId }: { userId: string }) {
   const [offers, setOffers] = useState<DealOffer[]>([]);
@@ -232,6 +272,17 @@ export default function OffersInbox({ userId }: { userId: string }) {
                         </button>
                       </div>
                     )}
+                    {status === 'pending' && counterOpenId !== o.id && (
+                      <div style={{ marginTop: 8 }}>
+                        <button
+                          onClick={() => openCopilot(counterContext(o, deal, ''), COPILOT_COUNTER_QUESTION)}
+                          style={{ padding: '8px 14px', borderRadius: 8, border: '1px solid #475569', background: 'transparent', color: '#e2e8f0', cursor: 'pointer' }}
+                        >
+                          Get the Copilot&apos;s help drafting a counter
+                        </button>
+                        <p style={{ fontSize: 12, color: '#94a3b8', margin: '6px 0 0' }}>{COPILOT_DOOR_NOTE}</p>
+                      </div>
+                    )}
                     {status === 'pending' && counterOpenId === o.id && (
                       <div style={{ marginTop: 8, background: '#1e293b', border: '1px solid #334155', borderRadius: 8, padding: 12 }}>
                         <label style={{ display: 'block', fontSize: 13, marginBottom: 8 }}>
@@ -253,6 +304,15 @@ export default function OffersInbox({ userId }: { userId: string }) {
                             style={{ display: 'block', width: '100%', marginTop: 3, padding: 8, border: '1px solid #475569', borderRadius: 6, fontSize: 14, boxSizing: 'border-box', background: '#0f172a', color: '#e2e8f0' }}
                           />
                         </label>
+                        <div style={{ marginBottom: 8 }}>
+                          <button
+                            onClick={() => openCopilot(counterContext(o, deal, counterPrice), COPILOT_COUNTER_QUESTION)}
+                            style={{ padding: '8px 14px', borderRadius: 8, border: '1px solid #475569', background: 'transparent', color: '#e2e8f0', cursor: 'pointer' }}
+                          >
+                            Get the Copilot&apos;s help drafting a counter
+                          </button>
+                          <p style={{ fontSize: 12, color: '#94a3b8', margin: '6px 0 0' }}>{COPILOT_DOOR_NOTE}</p>
+                        </div>
                         <div style={{ display: 'flex', gap: 8 }}>
                           <button
                             onClick={() => sendCounter(o)}
